@@ -1,4 +1,8 @@
-do $$
+select plan(1);
+
+select lives_ok(
+  $schema_smoke$
+  do $$
 declare
   missing_tables text;
 begin
@@ -604,8 +608,11 @@ begin
   if (
     select count(*) from storage.buckets
     where id in ('reports','branding','attachments','report-attachments') and public = false
-  ) <> 3 then
+  ) <> 4 then
     raise exception 'Required private storage buckets are missing';
   end if;
 end;
 $$;
+  $schema_smoke$,
+  'schema smoke checks pass'
+);
