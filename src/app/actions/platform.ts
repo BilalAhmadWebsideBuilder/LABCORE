@@ -1,8 +1,10 @@
 "use server";
 
+import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getSupabaseEnvironment } from "@/lib/supabase/env";
 
 export type CreateLabState = {
   error: string | null;
@@ -38,6 +40,87 @@ function computeExpiryIso(duration: string, customDaysRaw: string): { expiresAt:
   return { expiresAt: expires.toISOString() };
 }
 
+function generateSlug(name: string, rawSlug: string): string {
+  const trimmed = rawSlug.trim().toLowerCase();
+  if (trimmed) return trimmed;
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+  const suffix = Math.random().toString(36).slice(2, 6);
+  return `${base || "lab"}-${suffix}`;
+}
+
+function getServiceAdminClient() {
+  const env = getSupabaseEnvironment();
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!env || !serviceKey) return null;
+  return createClient(env.url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
+
+async function ensureAdminAuthUser(
+  adminEmail: string,
+  adminName: string,
+  adminPassword: string,
+): Promise<{ userId: string | null; error?: string }> {
+  const adminClient = getServiceAdminClient();
+  if (!adminClient) {
+    if (adminPassword) {
+      return {
+        userId: null,
+        error: "SUPABASE_SERVICE_ROLE_KEY is required on the server to set an administrator password.",
+      };
+    }
+    return { userId: null };
+  }
+
+  // Find existing user by email
+  let existingUserId: string | null = null;
+  for (let page = 1; ; page += 1) {
+    const { data, error } = await adminClient.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) return { userId: null, error: error.message };
+    const found = data.users.find((u) => u.email?.toLowerCase() === adminEmail.toLowerCase());
+    if (found) {
+      existingUserId = found.id;
+      break;
+    }
+    if (data.users.length < 1000) break;
+  }
+
+  if (existingUserId) {
+    if (adminPassword) {
+      const { error } = await adminClient.auth.admin.updateUserById(existingUserId, {
+        password: adminPassword,
+        email_confirm: true,
+        user_metadata: { full_name: adminName, password_locked: true },
+      });
+      if (error) return { userId: null, error: error.message };
+    }
+    return { userId: existingUserId };
+  }
+
+  if (!adminPassword) {
+    return {
+      userId: null,
+      error: "Enter an initial password (min 8 characters) to create this new administrator account.",
+    };
+  }
+
+  const { data, error } = await adminClient.auth.admin.createUser({
+    email: adminEmail,
+    password: adminPassword,
+    email_confirm: true,
+    user_metadata: { full_name: adminName, password_locked: true },
+  });
+  if (error || !data.user) {
+    return { userId: null, error: error?.message ?? "Could not create administrator auth user." };
+  }
+  return { userId: data.user.id };
+}
+
 async function requireDeveloperClient() {
   const supabase = await createSupabaseServerClient();
   const { data: claims, error: claimsError } = await supabase.auth.getClaims();
@@ -68,44 +151,35 @@ export async function createLab(
 ): Promise<CreateLabState> {
   const supabase = await requireDeveloperClient();
 
-  const nameValue = formData.get("name");
-  const slugValue = formData.get("slug");
-  const currencyValue = formData.get("currency");
-  const timezoneValue = formData.get("timezone");
-  const adminNameValue = formData.get("adminName");
-  const adminEmailValue = formData.get("adminEmail");
-  const durationValue = formData.get("accessDuration");
-  const customDaysValue = formData.get("customDays");
-
-  const name = typeof nameValue === "string" ? nameValue.trim() : "";
-  const slug = typeof slugValue === "string" ? slugValue.trim() : "";
-  const currency =
-    typeof currencyValue === "string" ? currencyValue.trim().toUpperCase() : "";
-  const timezone = typeof timezoneValue === "string" ? timezoneValue.trim() : "";
-  const adminName =
-    typeof adminNameValue === "string" ? adminNameValue.trim() : "";
-  const adminEmail =
-    typeof adminEmailValue === "string" ? adminEmailValue.trim().toLowerCase() : "";
-  const accessDuration = typeof durationValue === "string" ? durationValue.trim() : "lifetime";
-  const customDays = typeof customDaysValue === "string" ? customDaysValue.trim() : "";
+  const name = String(formData.get("name") ?? "").trim();
+  const rawSlug = String(formData.get("slug") ?? "");
+  const slug = generateSlug(name, rawSlug);
+  const currency = String(formData.get("currency") ?? "PKR").trim().toUpperCase();
+  const timezone = String(formData.get("timezone") ?? "Asia/Karachi").trim();
+  const adminName = String(formData.get("adminName") ?? "").trim();
+  const adminEmail = String(formData.get("adminEmail") ?? "").trim().toLowerCase();
+  const adminPassword = String(formData.get("adminPassword") ?? "");
+  const accessDuration = String(formData.get("accessDuration") ?? "lifetime").trim();
+  const customDays = String(formData.get("customDays") ?? "").trim();
+  const logoDataUrl = String(formData.get("logoDataUrl") ?? "").trim();
+  const pageKeys = formData
+    .getAll("pageKeys")
+    .filter((v): v is string => typeof v === "string" && v.length > 0);
 
   if (name.length < 2 || name.length > 120) {
     return { error: "Lab name must be between 2 and 120 characters.", success: null };
   }
-
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
     return {
-      error: "Use a lowercase slug with letters, numbers, and hyphens only.",
+      error: "Slug must use lowercase letters, numbers, and hyphens only (or leave blank to auto-generate).",
       success: null,
     };
   }
-
   if (!/^[A-Z]{3}$/.test(currency)) {
     return { error: "Currency must be a three-letter code, such as PKR or USD.", success: null };
   }
-
   if (timezone.length === 0) {
-    return { error: "Enter a valid timezone, such as Asia/Karachi.", success: null };
+    return { error: "Choose a valid timezone.", success: null };
   }
   if (adminName.length < 2 || adminName.length > 120) {
     return { error: "Enter the laboratory administrator name.", success: null };
@@ -113,10 +187,24 @@ export async function createLab(
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
     return { error: "Enter a valid laboratory administrator email.", success: null };
   }
+  if (adminPassword && adminPassword.length < 8) {
+    return { error: "Administrator password must be at least 8 characters.", success: null };
+  }
+
+  const validLogo =
+    /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logoDataUrl) &&
+    logoDataUrl.length <= 700_000
+      ? logoDataUrl
+      : null;
 
   const expiry = computeExpiryIso(accessDuration, customDays);
   if (expiry.error) {
     return { error: expiry.error, success: null };
+  }
+
+  const ensured = await ensureAdminAuthUser(adminEmail, adminName, adminPassword);
+  if (ensured.error) {
+    return { error: ensured.error, success: null };
   }
 
   const { error } = await supabase.rpc("create_lab_with_admin", {
@@ -138,7 +226,7 @@ export async function createLab(
     if (error.code === "P0002") {
       return {
         error:
-          "Create this administrator in Supabase Authentication first, then create the laboratory again.",
+          "Administrator account not found in Supabase Auth. Provide an initial password so it can be created automatically.",
         success: null,
       };
     }
@@ -147,30 +235,118 @@ export async function createLab(
     return { error: "Lab creation failed. Check the Supabase logs and try again.", success: null };
   }
 
-  if (expiry.expiresAt) {
-    const { data: createdLab } = await supabase
-      .from("labs")
-      .select("id")
-      .eq("slug", slug)
-      .maybeSingle();
+  const { data: createdLab } = await supabase
+    .from("labs")
+    .select("id")
+    .eq("slug", slug)
+    .maybeSingle();
 
-    if (createdLab?.id) {
-      const { error: expiryError } = await supabase.rpc("set_lab_access_duration", {
+  if (createdLab?.id) {
+    if (expiry.expiresAt) {
+      await supabase.rpc("set_lab_access_duration", {
         p_lab_id: createdLab.id,
         p_expires_at: expiry.expiresAt,
         p_status: "active",
       });
-      if (expiryError) {
-        return {
-          error: null,
-          success: "Laboratory created, but access duration requires migration 202611300019_lab_access_expiry.sql.",
-        };
-      }
+    }
+    if (validLogo || (ensured.userId && pageKeys.length > 0)) {
+      await supabase.rpc("update_lab_and_admin", {
+        p_lab_id: createdLab.id,
+        p_name: name,
+        p_currency: currency,
+        p_timezone: timezone,
+        p_logo_path: validLogo,
+        p_admin_user_id: ensured.userId,
+        p_admin_name: adminName,
+        p_page_keys: pageKeys.length > 0 ? pageKeys : null,
+      });
     }
   }
 
   revalidatePath("/platform");
-  return { error: null, success: "Laboratory created." };
+  return { error: null, success: `Laboratory "${name}" created.` };
+}
+
+export async function updateLabAndAdminAction(
+  _previousState: CreateLabState,
+  formData: FormData,
+): Promise<CreateLabState> {
+  const supabase = await requireDeveloperClient();
+
+  const labId = String(formData.get("labId") ?? "").trim();
+  const name = String(formData.get("name") ?? "").trim();
+  const currency = String(formData.get("currency") ?? "PKR").trim().toUpperCase();
+  const timezone = String(formData.get("timezone") ?? "Asia/Karachi").trim();
+  const adminUserId = String(formData.get("adminUserId") ?? "").trim() || null;
+  const adminName = String(formData.get("adminName") ?? "").trim() || null;
+  const adminEmail = String(formData.get("adminEmail") ?? "").trim().toLowerCase();
+  const newPassword = String(formData.get("adminPassword") ?? "");
+  const logoDataUrl = String(formData.get("logoDataUrl") ?? "").trim();
+  const pageKeys = formData
+    .getAll("pageKeys")
+    .filter((v): v is string => typeof v === "string" && v.length > 0);
+
+  if (!labId) return { error: "Missing laboratory ID.", success: null };
+  if (name.length < 2 || name.length > 120) {
+    return { error: "Lab name must be between 2 and 120 characters.", success: null };
+  }
+  if (!/^[A-Z]{3}$/.test(currency)) {
+    return { error: "Currency must be a 3-letter code.", success: null };
+  }
+  if (newPassword && newPassword.length < 8) {
+    return { error: "New password must be at least 8 characters.", success: null };
+  }
+
+  const validLogo =
+    /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logoDataUrl) &&
+    logoDataUrl.length <= 700_000
+      ? logoDataUrl
+      : null;
+
+  if (adminUserId && (newPassword || adminEmail || adminName)) {
+    const adminClient = getServiceAdminClient();
+    if (adminClient) {
+      const attrs: Record<string, unknown> = {
+        user_metadata: {
+          ...(adminName ? { full_name: adminName } : {}),
+          ...(newPassword ? { password_locked: true } : {}),
+        },
+      };
+      if (newPassword) attrs.password = newPassword;
+      if (adminEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) attrs.email = adminEmail;
+
+      const { error: authErr } = await adminClient.auth.admin.updateUserById(adminUserId, attrs);
+      if (authErr) {
+        return { error: `Could not update admin account: ${authErr.message}`, success: null };
+      }
+    } else if (newPassword) {
+      return {
+        error: "SUPABASE_SERVICE_ROLE_KEY is required on the server to update the administrator password.",
+        success: null,
+      };
+    }
+  }
+
+  const { error } = await supabase.rpc("update_lab_and_admin", {
+    p_lab_id: labId,
+    p_name: name,
+    p_currency: currency,
+    p_timezone: timezone,
+    p_logo_path: validLogo,
+    p_admin_user_id: adminUserId,
+    p_admin_name: adminName,
+    p_page_keys: adminUserId ? pageKeys : null,
+  });
+
+  if (error) {
+    return {
+      error: `Could not update lab (ensure migration 202611300020_platform_edit_lab.sql is applied): ${error.message}`,
+      success: null,
+    };
+  }
+
+  revalidatePath("/platform");
+  return { error: null, success: "Laboratory and admin profile updated." };
 }
 
 export async function updateLabAccess(

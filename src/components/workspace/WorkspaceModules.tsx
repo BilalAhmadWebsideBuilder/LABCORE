@@ -2009,6 +2009,7 @@ export function SettingsForm({
         </div>
       </div>
       <form action={action}>
+        <input type="hidden" name="logoDataUrl" value={logoPreview} />
         <ActionMessage state={state} />
         <div className="fg">
           <div><label>Lab name</label><input name="name" defaultValue={values.name} required /></div>

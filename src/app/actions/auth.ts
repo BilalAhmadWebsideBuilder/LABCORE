@@ -219,6 +219,14 @@ export async function updatePassword(
     };
   }
 
+  const { data: userData } = await supabase.auth.getUser();
+  if (userData?.user?.user_metadata?.password_locked === true) {
+    return {
+      error: "Password changes are locked for this account. Contact your Platform Administrator.",
+      success: null,
+    };
+  }
+
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
     return {

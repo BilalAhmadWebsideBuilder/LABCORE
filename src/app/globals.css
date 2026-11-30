@@ -874,6 +874,8 @@ table.proto-table tbody tr:hover {
 .workspace-sidebar nav {
   display: grid;
   gap: 4px;
+  align-content: start;
+  grid-auto-rows: max-content;
 }
 .workspace-nav-link {
   display: flex;

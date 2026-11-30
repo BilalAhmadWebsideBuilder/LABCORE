@@ -150,6 +150,13 @@ export async function saveLabSettings(
     console.error("Could not save laboratory settings:", error);
     return { ...emptyState, error: message(error) };
   }
+  const logoDataUrl = formData.get("logoDataUrl");
+  if (typeof logoDataUrl === "string" && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logoDataUrl) && logoDataUrl.length <= 700_000) {
+    await supabase.rpc("set_lab_logo_by_admin", {
+      p_lab_id: membership.labId,
+      p_logo_path: logoDataUrl,
+    });
+  }
   revalidatePath("/lab/settings");
   revalidatePath("/lab");
   return { ...emptyState, success: "Laboratory settings saved." };
@@ -168,7 +175,7 @@ export async function saveRetentionPolicy(
   });
   if (!parsed.success) return { ...emptyState, error: "Choose a retention period between 365 and 36500 days." };
 
-  const membership = await requireMembership(workspaceRoles);
+  const membership = await requireMembership(["lab_admin"]);
   const supabase = await createSupabaseServerClient();
   const { data: allowed, error: permissionError } = await supabase.rpc("has_lab_permission", {
     target_lab: membership.labId,

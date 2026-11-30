@@ -201,8 +201,8 @@ export function WorkspaceShell({
                 style={
                   isActive
                     ? {
-                        background: "linear-gradient(90deg, #2563eb, #1d4ed8aa)",
-                        boxShadow: "0 4px 14px #2563eb55, inset 3px 0 0 #93c5fd",
+                        background: "linear-gradient(90deg, #0d9ab4, #0d2966aa)",
+                        boxShadow: "0 4px 14px #0d9ab455, inset 3px 0 0 #a7f3d0",
                       }
                     : undefined
                 }
@@ -231,15 +231,11 @@ export function WorkspaceShell({
             backdropFilter: "blur(8px)",
           }}
         >
-          {/* Left: Lab logo + lab name + subtitle + toggle arrow */}
+          {/* Left: LabCore mark + lab name + subtitle + toggle arrow */}
           <div className="hl flex items-center gap-2.5 min-w-0">
-            {labLogo ? (
-              <img src={labLogo} alt="" className="lg0 w-[34px] h-[34px] rounded-lg object-cover bg-white" />
-            ) : (
-              <div className="lg0 w-[34px] h-[34px] rounded-lg bg-white flex items-center justify-center p-1 shadow-xs shrink-0">
-                <Logo variant="mark" theme="light" className="w-full h-full" />
-              </div>
-            )}
+            <div className="lg0 w-[34px] h-[34px] rounded-lg bg-white flex items-center justify-center p-1 shadow-xs shrink-0" data-lab-logo={labLogo ? "set" : "none"}>
+              <Logo variant="mark" theme="light" className="w-full h-full" />
+            </div>
             <div className="hn flex flex-col leading-tight min-w-0">
               <b className="nm truncate max-w-[160px] sm:max-w-[200px] text-[13px] font-bold text-[var(--ink)]">
                 {labName}
