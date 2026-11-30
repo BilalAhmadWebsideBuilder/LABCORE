@@ -5,10 +5,11 @@ import { CrudTableModal, type CrudField, type CrudRow } from "@/components/crud/
 import {
   createPrintRequest,
   inviteLabStaff,
+  loadLabDemoData,
+  removeLabDemoData,
   restoreLabItem,
   reviewPrintRequest,
   saveLabSettings,
-  saveRetentionPolicy,
   setStaffActive,
   updateStaffAccess,
   type AdminActionState,
@@ -2038,45 +2039,32 @@ export function SettingsForm({
   );
 }
 
-export function RetentionPolicyForm({
-  retentionDays,
-  legalHoldEnabled,
-  canManage,
-}: {
-  retentionDays: number;
-  legalHoldEnabled: boolean;
-  canManage: boolean;
-}) {
-  const [state, action, pending] = useActionState(saveRetentionPolicy, emptyAdmin);
-  if (!canManage) {
-    return (
-      <section className="workspace-card">
-        <h2>Data retention</h2>
-        <p>Policy: {retentionDays} days · Legal hold {legalHoldEnabled ? "enabled" : "disabled"}</p>
-        <p className="workspace-page-description">Clinical records are not automatically deleted by this policy.</p>
-      </section>
-    );
-  }
+export function DemoDataManager({ hasDemoData }: { hasDemoData: boolean }) {
+  const [loadState, loadAction, loadPending] = useActionState(loadLabDemoData, emptyAdmin);
+  const [removeState, removeAction, removePending] = useActionState(removeLabDemoData, emptyAdmin);
+  const busy = loadPending || removePending;
+
   return (
     <section className="workspace-card">
-      <h2>Data retention policy</h2>
+      <h2>Demo data</h2>
       <p className="workspace-page-description">
-        Set the laboratory’s retention target and legal hold. This setting does not automatically delete clinical records.
+        Load sample departments, tests, patients, invoices, stock, and expenses to explore the workspace, or remove
+        all demo data to reset your laboratory to a fresh state. Only real records you created are kept.
       </p>
-      <form action={action} className="patient-form">
-        <ActionMessage state={state} />
-        <label>Retention period (days)
-          <input name="retentionDays" type="number" min={365} max={36500} step={1} defaultValue={retentionDays} required />
-        </label>
-        <label className="workspace-check-row">
-          <input name="legalHoldEnabled" type="checkbox" value="true" defaultChecked={legalHoldEnabled} />
-          Legal hold enabled
-        </label>
-        <input type="hidden" name="legalHoldEnabled" value="false" />
-        <button className="workspace-primary-button patient-form-full" type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save retention policy"}
-        </button>
-      </form>
+      <ActionMessage state={loadState} />
+      <ActionMessage state={removeState} />
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 10 }}>
+        <form action={loadAction}>
+          <button className="btn" type="submit" disabled={busy || hasDemoData}>
+            {loadPending ? "Loading demo data…" : hasDemoData ? "Demo data loaded" : "Load demo data"}
+          </button>
+        </form>
+        <form action={removeAction}>
+          <button className="btn d" type="submit" disabled={busy || !hasDemoData}>
+            {removePending ? "Removing demo data…" : "Remove demo data"}
+          </button>
+        </form>
+      </div>
     </section>
   );
 }

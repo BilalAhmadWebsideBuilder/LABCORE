@@ -1,9 +1,11 @@
 "use server";
 
+import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireMembership } from "@/lib/auth/authorization";
 import { getDatabaseSetupMessage } from "@/lib/db/migration-status";
+import { getSupabaseEnvironment } from "@/lib/supabase/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type AdminActionState = {
@@ -375,4 +377,301 @@ export async function reviewPrintRequest(
   revalidatePath("/lab/print-requests");
   revalidatePath("/lab/my-print-requests");
   return { ...emptyState, success: "Print request updated." };
+}
+
+function getServiceAdminClient() {
+  const env = getSupabaseEnvironment();
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!env || !serviceKey) return null;
+  return createClient(env.url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
+
+function revalidateLabAll() {
+  revalidatePath("/lab");
+  revalidatePath("/lab/departments");
+  revalidatePath("/lab/tests");
+  revalidatePath("/lab/patients");
+  revalidatePath("/lab/test-billing");
+  revalidatePath("/lab/samples");
+  revalidatePath("/lab/reports");
+  revalidatePath("/lab/invoice-history");
+  revalidatePath("/lab/referring-doctors");
+  revalidatePath("/lab/reagent-stock");
+  revalidatePath("/lab/expenses");
+  revalidatePath("/lab/analytics");
+  revalidatePath("/lab/settings");
+}
+
+export async function loadLabDemoData(
+  _previousState: AdminActionState,
+): Promise<AdminActionState> {
+  const membership = await requireMembership(["lab_admin"]);
+  const adminClient = getServiceAdminClient();
+  if (!adminClient) {
+    return {
+      ...emptyState,
+      error: "SUPABASE_SERVICE_ROLE_KEY is required on the server to load demo data.",
+    };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const labId = membership.labId;
+
+  const { data: existingDemo } = await adminClient
+    .from("patients")
+    .select("id")
+    .eq("lab_id", labId)
+    .like("patient_code", "DEMO-%")
+    .limit(1);
+
+  if (existingDemo && existingDemo.length > 0) {
+    return { ...emptyState, success: "Demo data is already loaded in this laboratory." };
+  }
+
+  const deptNames = [
+    { name: "Hematology", sort_order: 1 },
+    { name: "Biochemistry", sort_order: 2 },
+    { name: "Immunology", sort_order: 3 },
+    { name: "Clinical Pathology", sort_order: 4 },
+  ];
+
+  const { data: categories, error: catErr } = await adminClient
+    .from("service_categories")
+    .upsert(
+      deptNames.map((d) => ({ lab_id: labId, ...d })),
+      { onConflict: "lab_id,name" },
+    )
+    .select("id, name");
+
+  if (catErr) return { ...emptyState, error: `Could not create demo departments: ${catErr.message}` };
+  const catMap = new Map((categories ?? []).map((c) => [c.name, c.id]));
+
+  const demoTests = [
+    { code: "DEMO-CBC", name: "Complete Blood Count (CBC)", category: "Hematology", price: 900 },
+    { code: "DEMO-GLU", name: "Fasting Blood Glucose", category: "Biochemistry", price: 450 },
+    { code: "DEMO-LFT", name: "Liver Function Test (LFT)", category: "Biochemistry", price: 1500 },
+    { code: "DEMO-TSH", name: "Thyroid Stimulating Hormone (TSH)", category: "Immunology", price: 1200 },
+    { code: "DEMO-UR", name: "Urine Routine Examination", category: "Clinical Pathology", price: 400 },
+  ];
+
+  const { data: insertedServices, error: svcErr } = await adminClient
+    .from("services")
+    .upsert(
+      demoTests.map((t) => ({
+        lab_id: labId,
+        category_id: catMap.get(t.category) ?? null,
+        code: t.code,
+        name: t.name,
+        service_type: "laboratory",
+        price: t.price,
+        active: true,
+        patient_visible: true,
+      })),
+      { onConflict: "lab_id,code" },
+    )
+    .select("id, code");
+
+  if (svcErr) return { ...emptyState, error: `Could not create demo tests: ${svcErr.message}` };
+  const svcMap = new Map((insertedServices ?? []).map((s) => [s.code, s.id]));
+
+  await adminClient.from("referring_doctors").insert([
+    {
+      lab_id: labId,
+      full_name: "Dr. Tariq Mahmood",
+      clinic: "[Demo] City Medical Center",
+      phone: "0300-1112233",
+      specialty: "Internal Medicine",
+      commission_percent: 10,
+    },
+    {
+      lab_id: labId,
+      full_name: "Dr. Nadia Siddiqui",
+      clinic: "[Demo] Care Diagnostics",
+      phone: "0321-4445566",
+      specialty: "Endocrinology",
+      commission_percent: 12,
+    },
+  ]);
+
+  const { data: demoPatients, error: patErr } = await adminClient
+    .from("patients")
+    .upsert(
+      [
+        { lab_id: labId, patient_code: "DEMO-P01", full_name: "Ayesha Khan", phone: "0300-0001001" },
+        { lab_id: labId, patient_code: "DEMO-P02", full_name: "Hamza Ali", phone: "0300-0001002" },
+        { lab_id: labId, patient_code: "DEMO-P03", full_name: "Noor Fatima", phone: "0300-0001003" },
+      ],
+      { onConflict: "lab_id,patient_code" },
+    )
+    .select("id, patient_code");
+
+  if (patErr) return { ...emptyState, error: `Could not create demo patients: ${patErr.message}` };
+  const patMap = new Map((demoPatients ?? []).map((p) => [p.patient_code, p.id]));
+
+  const future30 = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10);
+  const future10 = new Date(Date.now() + 10 * 86400_000).toISOString().slice(0, 10);
+  const demoReagents = [
+    { name: "Glucose Strips (Demo)", quantity: 3, reorder_level: 8, expiry_date: future10, batch_number: "DEMO-B01", unit_price: 450 },
+    { name: "Urine Strips (Demo)", quantity: 0, reorder_level: 5, expiry_date: future30, batch_number: "DEMO-B02", unit_price: 380 },
+    { name: "CBC Diluent 20L (Demo)", quantity: 14, reorder_level: 4, expiry_date: future30, batch_number: "DEMO-B03", unit_price: 2200 },
+  ];
+  for (const r of demoReagents) {
+    await supabase.rpc("save_lab_reagent", {
+      p_lab_id: labId,
+      p_id: null,
+      p_name: r.name,
+      p_quantity: r.quantity,
+      p_reorder_level: r.reorder_level,
+      p_expiry_date: r.expiry_date,
+      p_supplier: "Demo Supplier",
+      p_batch_number: r.batch_number,
+      p_unit_price: r.unit_price,
+      p_storage: "2–8 °C",
+    });
+  }
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  await adminClient.from("expenses").insert([
+    {
+      lab_id: labId,
+      expense_date: todayStr,
+      category: "Supplies",
+      note: "[Demo] Sample collection tubes & gloves",
+      amount: 650,
+      paid_via: "cash",
+      receipt_number: "DEMO-EXP-01",
+      created_by: membership.userId,
+    },
+    {
+      lab_id: labId,
+      expense_date: todayStr,
+      category: "Utilities",
+      note: "[Demo] Lab backup generator fuel",
+      amount: 500,
+      paid_via: "cash",
+      receipt_number: "DEMO-EXP-02",
+      created_by: membership.userId,
+    },
+  ]);
+
+  const invoicePlans = [
+    { patientCode: "DEMO-P01", serviceCodes: ["DEMO-CBC", "DEMO-GLU"], payment: 1350 },
+    { patientCode: "DEMO-P02", serviceCodes: ["DEMO-LFT"], payment: 1000 },
+    { patientCode: "DEMO-P03", serviceCodes: ["DEMO-TSH", "DEMO-UR"], payment: 1600 },
+  ];
+  for (const plan of invoicePlans) {
+    const pId = patMap.get(plan.patientCode);
+    const sIds = plan.serviceCodes.map((c) => svcMap.get(c)).filter((v): v is string => Boolean(v));
+    if (pId && sIds.length > 0) {
+      await supabase.rpc("create_lab_invoice", {
+        p_lab_id: labId,
+        p_patient_id: pId,
+        p_service_ids: sIds,
+        p_discount: 0,
+        p_discount_reason: null,
+        p_initial_payment: plan.payment,
+        p_payment_method: "cash",
+      });
+    }
+  }
+
+  revalidateLabAll();
+  return { ...emptyState, success: "Demo data loaded across your laboratory profile." };
+}
+
+export async function removeLabDemoData(
+  _previousState: AdminActionState,
+): Promise<AdminActionState> {
+  const membership = await requireMembership(["lab_admin"]);
+  const adminClient = getServiceAdminClient();
+  if (!adminClient) {
+    return {
+      ...emptyState,
+      error: "SUPABASE_SERVICE_ROLE_KEY is required on the server to remove demo data.",
+    };
+  }
+
+  const labId = membership.labId;
+
+  const { data: demoPatients } = await adminClient
+    .from("patients")
+    .select("id")
+    .eq("lab_id", labId)
+    .like("patient_code", "DEMO-%");
+
+  const demoPatientIds = (demoPatients ?? []).map((p) => p.id);
+
+  if (demoPatientIds.length > 0) {
+    const { data: demoInvoices } = await adminClient
+      .from("invoices")
+      .select("id")
+      .eq("lab_id", labId)
+      .in("patient_id", demoPatientIds);
+    const demoInvoiceIds = (demoInvoices ?? []).map((i) => i.id);
+
+    if (demoInvoiceIds.length > 0) {
+      await adminClient.from("print_requests").delete().eq("lab_id", labId).in("invoice_id", demoInvoiceIds);
+      await adminClient.from("payments").delete().eq("lab_id", labId).in("invoice_id", demoInvoiceIds);
+      await adminClient.from("invoice_items").delete().eq("lab_id", labId).in("invoice_id", demoInvoiceIds);
+      await adminClient.from("invoices").delete().eq("lab_id", labId).in("id", demoInvoiceIds);
+    }
+
+    await adminClient.from("report_results").delete().eq("lab_id", labId).in("patient_id", demoPatientIds);
+    await adminClient.from("reports").delete().eq("lab_id", labId).in("patient_id", demoPatientIds);
+
+    const { data: demoVisits } = await adminClient
+      .from("visits")
+      .select("id")
+      .eq("lab_id", labId)
+      .in("patient_id", demoPatientIds);
+    const demoVisitIds = (demoVisits ?? []).map((v) => v.id);
+
+    if (demoVisitIds.length > 0) {
+      await adminClient.from("samples").delete().eq("lab_id", labId).in("visit_id", demoVisitIds);
+      await adminClient.from("order_items").delete().eq("lab_id", labId).in("visit_id", demoVisitIds);
+      await adminClient.from("visits").delete().eq("lab_id", labId).in("id", demoVisitIds);
+    }
+
+    await adminClient.from("patients").delete().eq("lab_id", labId).in("id", demoPatientIds);
+  }
+
+  await adminClient.from("services").delete().eq("lab_id", labId).like("code", "DEMO-%");
+  await adminClient.from("referring_doctors").delete().eq("lab_id", labId).like("clinic", "[Demo]%");
+
+  const { data: demoReagents } = await adminClient
+    .from("reagent_stock")
+    .select("id")
+    .eq("lab_id", labId)
+    .like("batch_number", "DEMO-%");
+  const demoReagentIds = (demoReagents ?? []).map((r) => r.id);
+  if (demoReagentIds.length > 0) {
+    await adminClient.from("reagent_stock_movements").delete().eq("lab_id", labId).in("reagent_id", demoReagentIds);
+    await adminClient.from("reagent_stock").delete().eq("lab_id", labId).in("id", demoReagentIds);
+  }
+
+  await adminClient.from("expenses").delete().eq("lab_id", labId).like("receipt_number", "DEMO-%");
+
+  // Clean up demo categories only if no services remain attached
+  const { data: demoCats } = await adminClient
+    .from("service_categories")
+    .select("id")
+    .eq("lab_id", labId)
+    .in("name", ["Hematology", "Biochemistry", "Immunology", "Clinical Pathology"]);
+
+  for (const cat of demoCats ?? []) {
+    const { data: remainingSvc } = await adminClient
+      .from("services")
+      .select("id")
+      .eq("lab_id", labId)
+      .eq("category_id", cat.id)
+      .limit(1);
+    if (!remainingSvc || remainingSvc.length === 0) {
+      await adminClient.from("service_categories").delete().eq("lab_id", labId).eq("id", cat.id);
+    }
+  }
+
+  revalidateLabAll();
+  return { ...emptyState, success: "All demo data removed. Your laboratory is fresh." };
 }

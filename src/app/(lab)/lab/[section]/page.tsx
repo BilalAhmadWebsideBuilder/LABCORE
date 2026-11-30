@@ -3,6 +3,7 @@ import { fromZonedTime } from "date-fns-tz";
 import {
   AnalyticsCards,
   AppointmentsManager,
+  DemoDataManager,
   DepartmentsManager,
   DoctorsManager,
   ExpensesManager,
@@ -11,7 +12,6 @@ import {
   PrintRequests,
   ReagentsManager,
   ReportsWorkspace,
-  RetentionPolicyForm,
   SampleQueue,
   ScheduleSettings,
   SettingsForm,
@@ -164,10 +164,11 @@ async function checkPermission(
 
 function setupNotice(error: { code?: string; message: string }) {
   const message = getDatabaseSetupMessage(error);
-  if (message) return <DatabaseSetupNotice message={message} />;
+  const devDetail = process.env.NODE_ENV !== "production" ? ` (${error.code ?? "err"}: ${error.message})` : "";
+  if (message) return <DatabaseSetupNotice message={`${message}${devDetail}`} />;
   return (
     <DatabaseSetupNotice
-      message="This workspace feature could not be loaded. Confirm the lab membership and database permissions, then try again."
+      message={`This workspace feature could not be loaded. Confirm the lab membership and database permissions, then try again.${devDetail}`}
     />
   );
 }
@@ -726,11 +727,12 @@ export default async function WorkspaceSectionPage({
   }
 
   if (moduleKey === "settings") {
+    const isLabAdmin = membership.role === "lab_admin";
     const [
       { data: lab, error: labError },
       { data: settings, error: settingsError },
       { data: canManage, error: manageError },
-      { data: retention, error: retentionError },
+      demoCheck,
     ] =
       await Promise.all([
         supabase.from("labs").select("name, city, phone, email, address, receipt_format, receipt_footer")
@@ -738,9 +740,11 @@ export default async function WorkspaceSectionPage({
         supabase.from("lab_settings").select("currency, timezone")
           .eq("lab_id", membership.labId).maybeSingle(),
         checkPermission(supabase, membership.labId, "settings.manage"),
-        supabase.rpc("get_lab_retention_policy", { p_lab_id: membership.labId }),
+        isLabAdmin
+          ? supabase.from("patients").select("id").eq("lab_id", membership.labId).like("patient_code", "DEMO-%").limit(1)
+          : Promise.resolve({ data: [], error: null }),
       ]);
-    const error = labError ?? settingsError ?? manageError ?? retentionError;
+    const error = labError ?? settingsError ?? manageError;
     if (error) return setupNotice(error);
     const values = {
       name: lab?.name ?? "",
@@ -753,6 +757,7 @@ export default async function WorkspaceSectionPage({
       receipt_format: lab?.receipt_format ?? "thermal_80mm",
       receipt_footer: lab?.receipt_footer ?? "",
     };
+    const hasDemoData = (demoCheck.data?.length ?? 0) > 0;
     return (
       <div className="workspace-page">
         <PageHeading section={moduleKey} />
@@ -761,11 +766,7 @@ export default async function WorkspaceSectionPage({
             {Object.entries(values).map(([key, value]) => <div key={key}><dt>{key.replaceAll("_", " ")}</dt><dd>{value || "Not set"}</dd></div>)}
           </dl></section>
         )}
-        <RetentionPolicyForm
-          retentionDays={retention?.[0]?.retention_days ?? 2555}
-          legalHoldEnabled={retention?.[0]?.legal_hold_enabled ?? false}
-          canManage={canManage === true}
-        />
+        {isLabAdmin && <DemoDataManager hasDemoData={hasDemoData} />}
       </div>
     );
   }

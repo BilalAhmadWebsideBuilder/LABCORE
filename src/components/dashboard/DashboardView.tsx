@@ -306,28 +306,32 @@ export function DashboardView({
             <h3 className="m-0 mb-2.5 text-[15px] font-bold text-[var(--ink)]">
               Revenue by department
             </h3>
-            <div className="flex gap-5 items-center flex-wrap pt-2">
-              <div className="dn" style={{ background: donutGradient }}>
-                <span>PKR {totalDeptRevenue.toLocaleString()}</span>
+            {departmentRevenue.length > 0 ? (
+              <div className="flex gap-5 items-center flex-wrap pt-2">
+                <div className="dn" style={{ background: donutGradient }}>
+                  <span>PKR {totalDeptRevenue.toLocaleString()}</span>
+                </div>
+                <div className="lgd flex-1 min-w-[160px]">
+                  {departmentRevenue.map((d, i) => (
+                    <p key={d.name} style={{ animationDelay: `${0.3 + i * 0.12}s` }}>
+                      <span
+                        style={{
+                          display: "inline-block",
+                          width: 11,
+                          height: 11,
+                          borderRadius: 3,
+                          background: d.color,
+                          marginRight: 6,
+                        }}
+                      />
+                      {d.name} · <b>PKR {d.amount.toLocaleString()}</b> ({d.percentage}%)
+                    </p>
+                  ))}
+                </div>
               </div>
-              <div className="lgd flex-1 min-w-[160px]">
-                {departmentRevenue.map((d, i) => (
-                  <p key={d.name} style={{ animationDelay: `${0.3 + i * 0.12}s` }}>
-                    <span
-                      style={{
-                        display: "inline-block",
-                        width: 11,
-                        height: 11,
-                        borderRadius: 3,
-                        background: d.color,
-                        marginRight: 6,
-                      }}
-                    />
-                    {d.name} · <b>PKR {d.amount.toLocaleString()}</b> ({d.percentage}%)
-                  </p>
-                ))}
-              </div>
-            </div>
+            ) : (
+              <div className="em">No sales yet.</div>
+            )}
           </div>
         )}
 
