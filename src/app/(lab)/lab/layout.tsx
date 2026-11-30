@@ -40,10 +40,10 @@ export default async function LabWorkspaceLayout({
     { data: stockRows, error: stockError },
   ] =
     await Promise.all([
-      supabase.from("labs").select("name").eq("id", membership.labId).maybeSingle(),
+      supabase.from("labs").select("name, logo_path").eq("id", membership.labId).maybeSingle(),
       supabase.from("profiles").select("full_name").eq("id", membership.userId).maybeSingle(),
       supabase.from("page_grants").select("page_key").eq("lab_id", membership.labId).eq("user_id", membership.userId),
-      supabase.from("reagent_stock").select("name, quantity, reorder_level").eq("lab_id", membership.labId).is("deleted_at", null).limit(100),
+      supabase.from("reagent_stock").select("name, quantity, reorder_level, expiry_date").eq("lab_id", membership.labId).is("deleted_at", null).limit(100),
     ]);
 
   const setupMessage =
@@ -67,14 +67,57 @@ export default async function LabWorkspaceLayout({
 
   const grantedPages = pageGrantRows?.map((row) => row.page_key) ??
     fallbackPageGrants[membership.role] ?? ["dashboard", "help"];
+
   const stockAlerts = (stockRows ?? [])
-    .filter((row) => Number(row.quantity) <= Number(row.reorder_level))
-    .map((row) => ({
-      name: row.name,
-      quantity: Number(row.quantity),
-      reorderLevel: Number(row.reorder_level),
-    }))
-    .slice(0, 5);
+    .map((row) => {
+      const qty = Number(row.quantity);
+      const min = Number(row.reorder_level);
+      const expDate = (row as { expiry_date?: string | null }).expiry_date;
+      // eslint-disable-next-line react-hooks/purity
+      const nowMs = Date.now();
+      const expDays = expDate
+        ? Math.round((new Date(expDate).getTime() - nowMs) / 86400000)
+        : 999;
+
+      if (qty === 0) {
+        return {
+          name: row.name,
+          quantity: qty,
+          reorderLevel: min,
+          expiryDays: expDays,
+          message: `Out of stock: ${row.name}`,
+          severity: "b" as const,
+          emoji: "🚫",
+          href: "/lab/reagent-stock",
+        };
+      }
+      if (qty <= min) {
+        return {
+          name: row.name,
+          quantity: qty,
+          reorderLevel: min,
+          expiryDays: expDays,
+          message: `Low stock: ${row.name} (${qty} left, reorder at ${min})`,
+          severity: "w" as const,
+          emoji: "📉",
+          href: "/lab/reagent-stock",
+        };
+      }
+      if (expDays <= 45) {
+        return {
+          name: row.name,
+          quantity: qty,
+          reorderLevel: min,
+          expiryDays: expDays,
+          message: `${row.name} ${expDays < 0 ? "has expired" : `expires in ${expDays} days`}`,
+          severity: (expDays <= 14 ? "b" : "w") as "b" | "w",
+          emoji: "⏳",
+          href: "/lab/reagent-stock",
+        };
+      }
+      return null;
+    })
+    .filter((alert): alert is NonNullable<typeof alert> => alert !== null);
 
   return (
     <WorkspaceShell
@@ -83,6 +126,7 @@ export default async function LabWorkspaceLayout({
       roleLabel={STAFF_ROLE_LABELS[membership.role] ?? "Laboratory staff"}
       grantedPages={grantedPages}
       stockAlerts={grantedPages.includes("reagent_stock") ? stockAlerts : []}
+      labLogo={(lab as { logo_path?: string | null })?.logo_path ?? null}
     >
       {setupMessage && <DatabaseSetupNotice message={setupMessage} />}
       {children}
