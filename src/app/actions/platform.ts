@@ -446,14 +446,21 @@ export async function signInAsDemoAccount(email: string): Promise<{ error: strin
       type: "magiclink",
       email: normalizedEmail,
     });
+    const emailOtp = linkData?.properties?.email_otp;
     const tokenHash = linkData?.properties?.hashed_token;
-    if (!linkErr && tokenHash) {
-      const { error: otpErr } = await supabase.auth.verifyOtp({
-        token_hash: tokenHash,
-        type: "magiclink",
-      });
-      if (otpErr) {
-        return { error: `Could not sign in as ${normalizedEmail}: ${otpErr.message}` };
+    if (!linkErr && (emailOtp || tokenHash)) {
+      const otpResult = emailOtp
+        ? await supabase.auth.verifyOtp({
+            email: normalizedEmail,
+            token: emailOtp,
+            type: "email",
+          })
+        : await supabase.auth.verifyOtp({
+            token_hash: tokenHash!,
+            type: "email",
+          });
+      if (otpResult.error) {
+        return { error: `Could not sign in as ${normalizedEmail}: ${otpResult.error.message}` };
       }
       signedIn = true;
     } else if (linkErr && !linkErr.message.toLowerCase().includes("not found")) {

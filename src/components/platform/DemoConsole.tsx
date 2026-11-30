@@ -13,13 +13,6 @@ type DemoRoleCard = {
 
 const DEMO_ROLES: DemoRoleCard[] = [
   {
-    email: "developer@labcore.demo",
-    label: "Developer",
-    emoji: "🛠️",
-    hint: "Platform owner: labs only",
-    destination: "/platform",
-  },
-  {
     email: "admin@lab2.demo",
     label: "Lab Admin",
     emoji: "👑",
