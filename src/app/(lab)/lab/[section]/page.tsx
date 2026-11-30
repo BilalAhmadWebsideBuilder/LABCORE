@@ -3,6 +3,7 @@ import { fromZonedTime } from "date-fns-tz";
 import {
   AnalyticsCards,
   AppointmentsManager,
+  DepartmentsManager,
   DoctorsManager,
   ExpensesManager,
   InvoiceBuilder,
@@ -44,6 +45,12 @@ import { connection } from "next/server";
 export const instant = false;
 
 const moduleDefinitions = {
+  departments: {
+    page: "departments",
+    title: "Departments",
+    description: "Maintain laboratory test departments and categories.",
+    permissions: ["services.read"],
+  },
   "test-billing": {
     page: "test_billing",
     title: "Test billing",
@@ -194,7 +201,6 @@ export default async function WorkspaceSectionPage({
 }: PageProps<"/lab/[section]">) {
   await connection();
   const { section } = await params;
-  if (section === "departments") redirect("/lab/tests#departments");
   if (!Object.hasOwn(moduleDefinitions, section)) notFound();
 
   const moduleKey = section as ModuleSection;
@@ -204,12 +210,36 @@ export default async function WorkspaceSectionPage({
   ]);
   const supabase = await createSupabaseServerClient();
 
-  const { data: hasPageAccess, error: pageAccessError } = await supabase.rpc("has_lab_page_access", {
-    target_lab: membership.labId,
-    target_page: definition.page,
-  });
+  const [{ data: hasPageAccess, error: pageAccessError }, permissionResults] = await Promise.all([
+    supabase.rpc("has_lab_page_access", {
+      target_lab: membership.labId,
+      target_page: definition.page,
+    }),
+    Promise.all(
+      definition.permissions.map((permission) =>
+        checkPermission(supabase, membership.labId, permission),
+      ),
+    ),
+  ]);
   if (pageAccessError) return setupNotice(pageAccessError);
   if (!hasPageAccess) redirect("/lab");
+
+  if (moduleKey === "departments") {
+    const { data: canManage } = await checkPermission(supabase, membership.labId, "services.manage");
+    const { data, error } = await supabase.from("service_categories")
+      .select("id, name, sort_order")
+      .eq("lab_id", membership.labId)
+      .is("deleted_at", null)
+      .order("sort_order")
+      .limit(100);
+    if (error) return setupNotice(error);
+    return (
+      <div className="workspace-page">
+        <PageHeading section={moduleKey} />
+        <DepartmentsManager departments={data ?? []} canManage={canManage === true} />
+      </div>
+    );
+  }
 
   if (moduleKey === "trash-bin") {
     const { data, error: trashError } = await supabase.rpc("get_lab_trash", {
@@ -224,9 +254,6 @@ export default async function WorkspaceSectionPage({
     );
   }
 
-  const permissionResults = await Promise.all(
-    definition.permissions.map((permission) => checkPermission(supabase, membership.labId, permission)),
-  );
   const permissionError = permissionResults.find((result) => result.error)?.error;
   if (permissionError) return setupNotice(permissionError);
   if (permissionResults.some((result) => result.data !== true)) redirect("/lab");
@@ -607,10 +634,10 @@ export default async function WorkspaceSectionPage({
     }
 
     const recordsView = moduleKey === "referring-doctors"
-      ? <DoctorsManager rows={rows} />
+      ? <DoctorsManager rows={rows} canManage={canManage === true} />
       : moduleKey === "reagent-stock"
         ? <ReagentsManager rows={rows} movements={movements} canManage={canManage === true} />
-        : <ExpensesManager rows={rows} />;
+        : <ExpensesManager rows={rows} canManage={canManage === true} />;
     return (
       <div className="workspace-page">
         <PageHeading section={moduleKey} />

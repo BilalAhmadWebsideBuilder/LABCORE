@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { CrudTableModal, type CrudField, type CrudRow } from "@/components/crud/CrudTableModal";
 import {
-  archiveLabItem,
   createPrintRequest,
   inviteLabStaff,
   restoreLabItem,
@@ -34,18 +34,12 @@ import {
   type WorkflowActionState,
 } from "@/app/actions/workflows";
 import {
-  recordReagentMovement,
-  saveLabCatalogItem,
-  type CatalogActionState,
-} from "@/app/actions/catalog";
-import {
   uploadReportAttachment,
   type ReportFileActionState,
 } from "@/app/actions/report-files";
 
 const emptyWorkflow: WorkflowActionState = { error: null, success: null };
 const emptyAdmin: AdminActionState = { error: null, success: null };
-const emptyCatalog: CatalogActionState = { error: null, success: null };
 
 function Feedback({ state }: { state: { error: string | null; success: string | null; link?: string | null } }) {
   return (
@@ -919,116 +913,90 @@ function PublishForm({ reportResultId }: { reportResultId: string }) {
   );
 }
 
-type FieldDefinition = {
-  name: string;
-  label: string;
-  type?: "text" | "number" | "date" | "email" | "textarea" | "select";
-  options?: { value: string; label: string }[];
-  required?: boolean;
-  step?: string;
-};
-
-function RecordEditor({
-  kind,
-  fields,
-  rows,
+export function DepartmentsManager({
+  departments,
+  canManage = true,
 }: {
-  kind: RecordRow["kind"];
-  fields: FieldDefinition[];
-  rows: RecordRow[];
+  departments: { id: string; name: string; sort_order: number; description?: string }[];
+  canManage?: boolean;
 }) {
-  const [selected, setSelected] = useState<RecordRow | null>(null);
-  const [state, action, pending] = useActionState(saveLabCatalogItem, emptyCatalog);
+  const columns = [
+    { key: "name", label: "Name" },
+    { key: "description", label: "Description" },
+    { key: "sortOrder", label: "Display order" },
+  ];
+  const fields: CrudField[] = [
+    { name: "name", label: "Department name", required: true },
+    { name: "description", label: "Description" },
+    { name: "sortOrder", label: "Display order", type: "number" },
+  ];
+  const rows: CrudRow[] = departments.map((d) => ({
+    id: d.id,
+    cells: {
+      name: d.name,
+      description: d.description || "–",
+      sortOrder: d.sort_order,
+    },
+    raw: {
+      name: d.name,
+      description: d.description || "",
+      sortOrder: d.sort_order,
+    },
+  }));
+
   return (
-    <div className="workspace-module-grid">
-      <section className="workspace-card">
-        <div className="workspace-card-heading">
-          <div><p className="workspace-eyebrow">Laboratory records</p><h2>{kind === "doctor" ? "Referring doctors" : kind === "reagent" ? "Reagent stock" : "Expenses"}</h2></div>
-          <button type="button" className="workspace-secondary-button" onClick={() => setSelected(null)}>New</button>
-        </div>
-        <div className="workspace-record-list">
-          {rows.length === 0 && <p className="patient-empty">No records yet.</p>}
-          {rows.map((row) => (
-            <article className="workspace-record-card" key={row.id}>
-              <div className="workspace-record-row">
-                <span><strong>{row.label}</strong><small>{row.secondary}</small></span>
-                <div className="workspace-inline-buttons">
-                  <button type="button" className="workspace-secondary-button" onClick={() => setSelected(row)}>Edit</button>
-                  <ArchiveForm kind={kind} id={row.id} />
-                </div>
-              </div>
-              {kind === "reagent" && <ReagentMovementForm reagentId={row.id} />}
-            </article>
-          ))}
-        </div>
-      </section>
-      <section className="workspace-card">
-        <p className="workspace-eyebrow">{selected ? "Edit record" : "New record"}</p>
-        <h2>{kind === "doctor" ? "Doctor details" : kind === "reagent" ? "Reagent details" : "Expense details"}</h2>
-        <form action={action} className="patient-form">
-          <input type="hidden" name="kind" value={kind} />
-          {selected && <input type="hidden" name="id" value={selected.id} />}
-          <ActionMessage state={state} />
-          {fields.map((field) => {
-            const value = selected?.fields[field.name] ?? "";
-            if (field.type === "select") {
-              return (
-                <label key={field.name}>
-                  {field.label}
-                  <select name={field.name} defaultValue={String(value || field.options?.[0]?.value || "")} required={field.required}>
-                    {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                  </select>
-                </label>
-              );
-            }
-            if (field.type === "textarea") {
-              return <label className="patient-form-full" key={field.name}>{field.label}<textarea name={field.name} maxLength={500} defaultValue={String(value)} required={field.required} /></label>;
-            }
-            return (
-              <label key={field.name}>
-                {field.label}
-                <input
-                  name={field.name}
-                  type={field.type ?? "text"}
-                  min={field.type === "number" ? "0" : undefined}
-                  step={field.step}
-                  defaultValue={String(value)}
-                  required={field.required}
-                />
-              </label>
-            );
-          })}
-          <button className="workspace-primary-button patient-form-full" type="submit" disabled={pending}>
-            {pending ? "Saving…" : selected ? "Update record" : "Add record"}
-          </button>
-        </form>
-      </section>
-    </div>
+    <CrudTableModal
+      title="Departments"
+      singular="Department"
+      kind="category"
+      columns={columns}
+      fields={fields}
+      rows={rows}
+      canManage={canManage}
+    />
   );
 }
 
-function ArchiveForm({ kind, id }: { kind: string; id: string }) {
-  const [state, action, pending] = useActionState(archiveLabItem, emptyAdmin);
-  return (
-    <form action={action}>
-      <input type="hidden" name="kind" value={kind} />
-      <input type="hidden" name="id" value={id} />
-      <button className="workspace-secondary-button" type="submit" disabled={pending} aria-label="Archive record">
-        {pending ? "…" : "Archive"}
-      </button>
-      <ActionMessage state={state} />
-    </form>
-  );
-}
+export function DoctorsManager({ rows, canManage = true }: { rows: RecordRow[]; canManage?: boolean }) {
+  const columns = [
+    { key: "name", label: "Doctor name" },
+    { key: "clinic", label: "Clinic / hospital" },
+    { key: "phone", label: "Phone" },
+    { key: "commissionPercent", label: "Commission %" },
+    { key: "specialty", label: "Specialty" },
+  ];
+  const fields: CrudField[] = [
+    { name: "name", label: "Doctor name", required: true },
+    { name: "clinic", label: "Clinic / hospital", required: true },
+    { name: "phone", label: "Phone", required: true },
+    { name: "commissionPercent", label: "Commission %", type: "number", required: true, step: "0.01" },
+    { name: "specialty", label: "Specialty" },
+    { name: "email", label: "Email", type: "email" },
+    { name: "address", label: "Address", type: "textarea", fullWidth: true },
+  ];
+  const crudRows: CrudRow[] = rows.map((r) => ({
+    id: r.id,
+    cells: {
+      name: r.fields.name,
+      clinic: r.fields.clinic || "–",
+      phone: r.fields.phone || "–",
+      commissionPercent: r.fields.commissionPercent ? `${r.fields.commissionPercent}%` : "0%",
+      specialty: r.fields.specialty || "–",
+    },
+    raw: r.fields,
+  }));
 
-export function DoctorsManager({ rows }: { rows: RecordRow[] }) {
-  return <RecordEditor kind="doctor" rows={rows} fields={[
-    { name: "name", label: "Full name", required: true },
-    { name: "clinic", label: "Clinic" }, { name: "phone", label: "Phone" },
-    { name: "email", label: "Email", type: "email" }, { name: "specialty", label: "Specialty" },
-    { name: "commissionPercent", label: "Commission percent", type: "number", step: "0.01" },
-    { name: "address", label: "Address" },
-  ]} />;
+  return (
+    <CrudTableModal
+      title="Referring Doctors"
+      singular="Doctor"
+      kind="doctor"
+      columns={columns}
+      fields={fields}
+      rows={crudRows}
+      canManage={canManage}
+    />
+  );
 }
 
 export function ReagentsManager({
@@ -1040,88 +1008,178 @@ export function ReagentsManager({
   movements: ReagentMovementRow[];
   canManage: boolean;
 }) {
+  const columns = [
+    { key: "name", label: "Reagent" },
+    { key: "quantity", label: "Quantity" },
+    { key: "reorderLevel", label: "Reorder level" },
+    { key: "expiryDate", label: "Expiry" },
+  ];
+  const fields: CrudField[] = [
+    { name: "name", label: "Reagent name", required: true },
+    { name: "reorderLevel", label: "Reorder level", type: "number", required: true, step: "1" },
+    { name: "expiryDate", label: "Expiry date", type: "date", required: true },
+    { name: "supplier", label: "Supplier" },
+    { name: "batchNumber", label: "Batch no." },
+    { name: "unitPrice", label: "Unit price (PKR)", type: "number", step: "0.01" },
+    {
+      name: "storage",
+      label: "Storage",
+      type: "select",
+      options: [
+        { value: "Room temp", label: "Room temp" },
+        { value: "Fridge 2-8°C", label: "Fridge 2-8°C" },
+        { value: "Freezer", label: "Freezer" },
+      ],
+    },
+  ];
+
+  const crudRows: CrudRow[] = rows.map((r) => {
+    const qty = Number(r.fields.quantity ?? 0);
+    const min = Number(r.fields.reorderLevel ?? 0);
+    const badges: { text: string; variant?: "b" | "w" | "" }[] = [];
+    if (qty === 0) {
+      badges.push({ text: "Out", variant: "b" });
+    } else if (qty <= min) {
+      badges.push({ text: "Low", variant: "b" });
+    }
+
+    return {
+      id: r.id,
+      cells: {
+        name: r.fields.name,
+        quantity: qty,
+        reorderLevel: min,
+        expiryDate: r.fields.expiryDate ? String(r.fields.expiryDate).slice(0, 10) : "–",
+      },
+      badges,
+      raw: r.fields,
+    };
+  });
+
   return (
-    <div className="workspace-module-grid">
-      {canManage ? (
-        <RecordEditor kind="reagent" rows={rows} fields={[
-          { name: "name", label: "Reagent", required: true },
-          { name: "reorderLevel", label: "Reorder level", type: "number", step: "0.01" },
-          { name: "expiryDate", label: "Expiry date", type: "date" },
-          { name: "supplier", label: "Supplier" }, { name: "batchNumber", label: "Batch number" },
-          { name: "unitPrice", label: "Unit price", type: "number", step: "0.01" }, { name: "storage", label: "Storage" },
-        ]} />
-      ) : (
-        <section className="workspace-card">
-          <h2>Reagent stock</h2>
-          <div className="workspace-record-list">
-            {rows.length === 0 ? <p className="patient-empty">No reagent records are available.</p> : rows.map((row) => (
-              <div className="workspace-record-row" key={row.id}>
-                <strong>{row.label}</strong><span>{row.secondary}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-      <section className="workspace-card">
-        <h2>Stock movement history</h2>
-        <div className="workspace-record-list">
-          {movements.length === 0 ? <p className="patient-empty">No stock movements have been recorded.</p> : movements.map((movement) => (
-            <article className="workspace-record-card" key={movement.movement_id}>
-              <div className="workspace-record-row">
-                <span>
-                  <strong>{movement.reagent_name} · {movement.movement_type.replaceAll("_", " ")}</strong>
-                  <small>{movement.created_by_name || "Staff"} · {new Date(movement.created_at).toLocaleString()}</small>
-                </span>
-                <span>
-                  <strong>{movement.quantity_delta > 0 ? "+" : ""}{Number(movement.quantity_delta).toFixed(2)}</strong>
-                  <small>{Number(movement.quantity_before).toFixed(2)} → {Number(movement.quantity_after).toFixed(2)}</small>
-                </span>
-              </div>
-              <p>{movement.note}{movement.reference ? ` · Ref: ${movement.reference}` : ""}</p>
-            </article>
-          ))}
+    <div className="flex flex-col gap-4">
+      <CrudTableModal
+        title="Reagent Stock"
+        singular="Reagent"
+        kind="reagent"
+        columns={columns}
+        fields={fields}
+        rows={crudRows}
+        canManage={canManage}
+      />
+
+      <section className="card">
+        <h3 className="m-0 mb-3 text-[15px] font-bold">Stock movement history</h3>
+        <div className="w">
+          {movements.length === 0 ? (
+            <p className="em">No stock movements have been recorded.</p>
+          ) : (
+            <table className="proto-table">
+              <thead>
+                <tr>
+                  <th>Reagent &amp; Movement</th>
+                  <th>Quantity Delta</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {movements.map((movement) => (
+                  <tr key={movement.movement_id}>
+                    <td>
+                      <b>{movement.reagent_name}</b> · {movement.movement_type.replaceAll("_", " ")}
+                      <br />
+                      <small className="text-[var(--mut)]">
+                        {movement.created_by_name || "Staff"} · {new Date(movement.created_at).toLocaleString()}
+                      </small>
+                    </td>
+                    <td>
+                      <b className={movement.quantity_delta > 0 ? "text-[var(--success)]" : "text-[var(--bad)]"}>
+                        {movement.quantity_delta > 0 ? "+" : ""}
+                        {Number(movement.quantity_delta).toFixed(2)}
+                      </b>
+                      <br />
+                      <small className="text-[var(--mut)]">
+                        {Number(movement.quantity_before).toFixed(2)} → {Number(movement.quantity_after).toFixed(2)}
+                      </small>
+                    </td>
+                    <td>
+                      {movement.note}
+                      {movement.reference ? ` · Ref: ${movement.reference}` : ""}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </section>
     </div>
   );
 }
 
-function ReagentMovementForm({ reagentId }: { reagentId: string }) {
-  const [state, action, pending] = useActionState(recordReagentMovement, emptyCatalog);
-  return (
-    <form action={action} className="workspace-inline-form reagent-movement-form">
-      <input type="hidden" name="reagentId" value={reagentId} />
-      <label>Movement
-        <select name="movementType" defaultValue="received">
-          <option value="received">Received</option>
-          <option value="used">Used</option>
-          <option value="adjustment_increase">Adjustment increase</option>
-          <option value="adjustment_decrease">Adjustment decrease</option>
-        </select>
-      </label>
-      <label>Quantity<input name="quantity" type="number" min="0.01" step="0.01" required /></label>
-      <label>Note<input name="note" minLength={2} maxLength={240} required /></label>
-      <label>Reference<input name="reference" maxLength={80} /></label>
-      <button className="workspace-secondary-button" type="submit" disabled={pending}>
-        {pending ? "Recording…" : "Record movement"}
-      </button>
-      <ActionMessage state={state} />
-    </form>
-  );
-}
+export function ExpensesManager({ rows, canManage = true }: { rows: RecordRow[]; canManage?: boolean }) {
+  const columns = [
+    { key: "expenseDate", label: "Date" },
+    { key: "name", label: "Category" },
+    { key: "note", label: "Note" },
+    { key: "amount", label: "Amount (PKR)" },
+    { key: "paidVia", label: "Paid via" },
+  ];
+  const fields: CrudField[] = [
+    { name: "expenseDate", label: "Date", type: "date", required: true },
+    {
+      name: "name",
+      label: "Category",
+      type: "select",
+      required: true,
+      options: [
+        { value: "Utilities", label: "Utilities" },
+        { value: "Salaries", label: "Salaries" },
+        { value: "Reagents", label: "Reagents" },
+        { value: "Rent", label: "Rent" },
+        { value: "Maintenance", label: "Maintenance" },
+        { value: "Other", label: "Other" },
+      ],
+    },
+    { name: "note", label: "Note", required: true },
+    { name: "amount", label: "Amount (PKR)", type: "number", step: "0.01", required: true },
+    {
+      name: "paidVia",
+      label: "Paid via",
+      type: "select",
+      options: [
+        { value: "cash", label: "Cash" },
+        { value: "bank_transfer", label: "Bank" },
+        { value: "card", label: "Card" },
+        { value: "other", label: "Other" },
+      ],
+    },
+    { name: "receiptNumber", label: "Receipt no." },
+  ];
 
-export function ExpensesManager({ rows }: { rows: RecordRow[] }) {
-  return <RecordEditor kind="expense" rows={rows} fields={[
-    { name: "name", label: "Category", required: true },
-    { name: "note", label: "Description", type: "textarea", required: true },
-    { name: "expenseDate", label: "Date", type: "date" },
-    { name: "amount", label: "Amount", type: "number", step: "0.01", required: true },
-    { name: "paidVia", label: "Paid via", type: "select", options: [
-      { value: "cash", label: "Cash" }, { value: "bank_transfer", label: "Bank transfer" },
-      { value: "card", label: "Card" }, { value: "other", label: "Other" },
-    ] },
-    { name: "receiptNumber", label: "Receipt number" },
-  ]} />;
+  const crudRows: CrudRow[] = rows.map((r) => ({
+    id: r.id,
+    cells: {
+      expenseDate: r.fields.expenseDate ? String(r.fields.expenseDate).slice(0, 10) : "–",
+      name: r.fields.name,
+      note: r.fields.note || "–",
+      amount: `PKR ${Number(r.fields.amount || 0).toLocaleString()}`,
+      paidVia: String(r.fields.paidVia || "cash").toUpperCase(),
+    },
+    raw: r.fields,
+  }));
+
+  return (
+    <CrudTableModal
+      title="Expenses"
+      singular="Expense"
+      kind="expense"
+      columns={columns}
+      fields={fields}
+      rows={crudRows}
+      canManage={canManage}
+    />
+  );
 }
 
 export function AnalyticsCards({ values }: { values: Record<string, string | number | null> }) {

@@ -8,8 +8,8 @@
 | Phase 1 | Design Tokens, Fonts & Layout Shell | DONE |
 | Phase 2 | Login Page (Hero, Animations, Demo Accounts) | DONE |
 | Phase 3 | Dashboard (Stats, Quick Actions, Charts, Pipeline, Stock Alerts) | DONE |
-| Phase 4 | Shared List Pattern & Master-Data Pages (Tests, Depts, Doctors, Stock, Expenses) | IN_PROGRESS |
-| Phase 5 | Test Billing (Catalog Grid, Sticky Cart, Atomic RPC, Receipts) | PENDING |
+| Phase 4 | Shared List Pattern & Master-Data Pages (Tests, Depts, Doctors, Stock, Expenses) | DONE |
+| Phase 5 | Test Billing (Catalog Grid, Sticky Cart, Atomic RPC, Receipts) | IN_PROGRESS |
 | Phase 6 | Patients, Samples & Reports (Split-pane, Kanban, Report Verification) | PENDING |
 | Phase 7 | Remaining Pages (Invoices, Print Requests, Analytics, Settings, Trash, Help, Demo) | PENDING |
 | Phase 8 | Permissions UI (Create Lab & Manage Users Page Pickers) | PENDING |
