@@ -2,249 +2,191 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import {
-  Activity,
-  Check,
-  Eye,
-  EyeOff,
-  HeartPulse,
-  LockKeyhole,
-  ShieldCheck,
-  UserRound,
-} from "lucide-react";
-import { patientSignIn, signIn, type SignInState } from "@/app/actions/auth";
+import { signIn, type SignInState } from "@/app/actions/auth";
 import { Logo } from "@/components/brand/Logo";
 
 const initialState: SignInState = { error: null };
 
+const DEMO_ACCOUNTS = [
+  { email: "developer@labcore.demo", role: "dev", title: "Developer", desc: "Platform owner: labs only" },
+  { email: "admin@lab2.demo", role: "admin", title: "Lab Admin", desc: "Everything in the lab" },
+  { email: "manager@lab2.demo", role: "manager", title: "Lab Manager", desc: "Tests, samples, stock" },
+  { email: "reception@lab2.demo", role: "reception", title: "Receptionist", desc: "Billing and patients" },
+  { email: "tech@lab2.demo", role: "tech", title: "Lab Technician", desc: "Samples and results" },
+  { email: "accounts@lab2.demo", role: "acct", title: "Accountant", desc: "Invoices and reports" },
+  { email: "doctor@lab2.demo", role: "path", title: "Pathologist", desc: "Verify and publish" },
+  { email: "patient@lab2.demo", role: "patient", title: "Patient", desc: "Own reports only" },
+];
+
 export default function LoginPage() {
-  const [role, setRole] = useState<"staff" | "patient">("staff");
-  const [showPassword, setShowPassword] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [state, formAction, isPending] = useActionState(signIn, initialState);
-  const [patientState, patientFormAction, patientPending] = useActionState(patientSignIn, initialState);
+
+  function pickDemo(demoEmail: string) {
+    setEmail(demoEmail);
+    setPassword("demo123");
+  }
 
   return (
-    <main className="grid min-h-screen lg:grid-cols-[55%_45%]">
-      <section className="deep-ocean relative hidden overflow-hidden p-12 text-[#F1FBFA] lg:flex lg:flex-col lg:justify-between">
-        <div className="absolute -left-24 top-16 h-64 w-64 rounded-full border border-[#2DD4BF]/10" />
-        <div className="absolute bottom-20 right-10 h-40 w-40 rounded-full border border-[#A7F3D0]/10" />
-        <Logo variant="horizontal" theme="dark" className="max-w-[200px]" />
-        <div className="mx-auto flex w-full max-w-xl flex-col items-center text-center">
-          <div className="mb-8 w-44 drop-shadow-[0_0_18px_rgba(45,212,191,.25)]">
-            <Logo loading className="w-full" />
+    <div className="login min-h-screen">
+      {/* Left Column: Navy hero, floating bubbles, animated logo, wordmark, tagline, illustration, chips */}
+      <section className="brand">
+        <i style={{ width: 140, height: 140, top: "-30px", right: "-30px" }} />
+        <i style={{ width: 90, height: 90, bottom: 40, left: 30, animationDelay: "1.5s" }} />
+        <i style={{ width: 50, height: 50, top: "45%", right: "18%", animationDelay: "3s" }} />
+
+        <div className="flex items-center gap-3">
+          <div className="lg0 w-[46px] h-[46px] rounded-xl bg-white flex items-center justify-center p-1.5 shadow-md shrink-0">
+            <Logo variant="mark" theme="light" loading className="w-full h-full" />
           </div>
-          <h1 className="font-heading text-4xl font-bold leading-tight">
-            Accurate results.
-            <br />
-            Trusted care.
-          </h1>
-          <div className="mt-8 grid w-full grid-cols-3 gap-3 text-sm">
-            <div className="rounded-xl border border-white/10 bg-white/[.04] p-4">
-              <ShieldCheck className="mx-auto mb-2 text-[#A7F3D0]" size={20} />
-              <span>Secure records</span>
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight m-0">LabCore</h1>
+        </div>
+
+        <p className="text-[#aac4ea] text-[15px] max-w-[42ch] m-0 font-medium">
+          Accurate results. Trusted care.
+        </p>
+
+        {/* Animated Lab Illustration */}
+        <svg
+          className="ill my-2"
+          viewBox="0 0 360 230"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+        >
+          <ellipse cx="180" cy="216" rx="165" ry="8" fill="#ffffff14" />
+          {/* Molecule */}
+          <g className="fm1" stroke="#ffffff88" strokeWidth="2" fill="#ffffff22">
+            <circle cx="70" cy="34" r="8" />
+            <circle cx="112" cy="20" r="6" />
+            <circle cx="140" cy="50" r="9" />
+            <path d="M76 31l30-9M117 24l20 20" fill="none" />
+          </g>
+          {/* Test Tubes Liquid */}
+          <g fill="#60a5fa">
+            <path className="lq" d="M53 100h22v40a11 11 0 0 1-22 0z" />
+          </g>
+          <g>
+            <path className="lq" fill="#34d399" d="M89 88h22v52a11 11 0 0 1-22 0z" />
+            <path className="lq" fill="#fbbf24" d="M125 112h22v28a11 11 0 0 1-22 0z" />
+            <path className="lq" fill="#f472b6" d="M161 96h22v44a11 11 0 0 1-22 0z" />
+          </g>
+          {/* Rack and Flask Outline */}
+          <g stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" fill="none">
+            <rect x="34" y="150" width="148" height="9" rx="4" fill="#ffffff30" />
+            <path d="M52 78v62a12 12 0 0 0 24 0V78M88 78v62a12 12 0 0 0 24 0V78M124 78v62a12 12 0 0 0 24 0V78M160 78v62a12 12 0 0 0 24 0V78" />
+            <path d="M272 56h36M278 56v50L240 176a10 10 0 0 0 9 16h82a10 10 0 0 0 9-16L302 106V56" />
+          </g>
+          {/* Flask Liquid */}
+          <path className="lq" fill="#34d399cc" d="M256 146h68l16 30a10 10 0 0 1-9 16h-82a10 10 0 0 1-9-16z" />
+          {/* Bubbles */}
+          <g fill="#ffffffcc">
+            <circle className="bb" cx="285" cy="176" r="4" />
+            <circle className="bb" cx="304" cy="168" r="3" style={{ animationDelay: "1s" }} />
+            <circle className="bb" cx="272" cy="182" r="3" style={{ animationDelay: "2s" }} />
+            <circle className="bb" cx="64" cy="130" r="3" style={{ animationDelay: "0.5s" }} />
+            <circle className="bb" cx="100" cy="128" r="3" style={{ animationDelay: "1.5s" }} />
+          </g>
+        </svg>
+
+        {/* Feature chips */}
+        <div className="fl">
+          <span>🧾 Fast test billing with receipts</span>
+          <span>🧫 Live sample tracking</span>
+          <span>📄 Verified reports for patients</span>
+          <span>🔐 Role-based access per lab</span>
+        </div>
+      </section>
+
+      {/* Right Column: Email/Password Form and Demo accounts */}
+      <section className="fs">
+        <h2 className="text-2xl font-bold text-[var(--ink)]">Sign in</h2>
+
+        {state.error && (
+          <div
+            className="card p-3 rounded-lg text-sm"
+            role="alert"
+            style={{ background: "var(--bbg)", color: "var(--bad)", borderColor: "var(--bad)" }}
+          >
+            {state.error}
+          </div>
+        )}
+
+        <form action={formAction} className="flex flex-col gap-3">
+          <div>
+            <label htmlFor="em" className="block text-xs text-[var(--mut)] mb-1 font-medium">
+              Email
+            </label>
+            <input
+              id="em"
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="user@example.com"
+              className="w-full bg-[var(--card)] border border-[var(--line)] rounded-lg p-2.5 text-sm"
+            />
+          </div>
+
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <label htmlFor="pw" className="text-xs text-[var(--mut)] font-medium">
+                Password
+              </label>
+              <Link href="/forgot-password" className="text-xs text-[var(--pri)] hover:underline">
+                Forgot password?
+              </Link>
             </div>
-            <div className="rounded-xl border border-white/10 bg-white/[.04] p-4">
-              <Activity className="mx-auto mb-2 text-[#A7F3D0]" size={20} />
-              <span>Faster reports</span>
-            </div>
-            <div className="rounded-xl border border-white/10 bg-white/[.04] p-4">
-              <HeartPulse className="mx-auto mb-2 text-[#A7F3D0]" size={20} />
-              <span>Patient-friendly</span>
-            </div>
+            <input
+              id="pw"
+              name="password"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              className="w-full bg-[var(--card)] border border-[var(--line)] rounded-lg p-2.5 text-sm"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={isPending}
+            className="btn w-full mt-1.5 justify-center py-2.5 font-bold"
+          >
+            {isPending ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+
+        <div className="mt-4 pt-4 border-t border-[var(--line)]">
+          <label className="block text-xs text-[var(--mut)] mb-2 font-medium">
+            Or open a demo account (password demo123)
+          </label>
+          <div className="dm">
+            {DEMO_ACCOUNTS.map((acc) => (
+              <button
+                key={acc.email}
+                type="button"
+                onClick={() => pickDemo(acc.email)}
+                className="text-left"
+              >
+                <div className="text-sm font-semibold">{acc.title}</div>
+                <small className="block text-[11px] text-[var(--mut)] truncate">{acc.desc}</small>
+              </button>
+            ))}
           </div>
         </div>
-        <div className="flex justify-between text-xs text-[#9FB8BC]">
+
+        <div className="flex justify-between items-center mt-3 text-xs text-[var(--mut)]">
           <span>LabCore v1.0</span>
-          <Link className="hover:text-[#5EE0D1]" href="/status">
+          <Link href="/status" className="hover:text-[var(--pri)]">
             System status
           </Link>
         </div>
       </section>
-
-      <section className="flex min-h-screen items-center justify-center bg-[var(--background)] px-5 py-8 sm:px-10">
-        <div className="card w-full max-w-md rounded-2xl p-6 shadow-xl sm:p-8">
-          <div className="mb-7 lg:hidden">
-            <Logo variant="horizontal" theme="light" />
-          </div>
-          <h2 className="font-heading text-3xl font-bold text-[#0A1A1F] dark:text-[#E8F6F5]">
-            Welcome back
-          </h2>
-          <p className="mt-2 text-sm text-[#4A5A60] dark:text-[#9FB8BC]">
-            Sign in to continue to LabCore.
-          </p>
-
-          <div
-            className="mt-6 grid grid-cols-2 rounded-lg border border-[var(--border)] p-1"
-            role="tablist"
-            aria-label="Sign-in role"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={role === "staff"}
-              onClick={() => setRole("staff")}
-              className={`flex h-10 items-center justify-center gap-2 rounded-md text-sm font-semibold ${
-                role === "staff"
-                  ? "bg-[#ECFEFB] text-[#0A7490]"
-                  : "text-[#4A5A60]"
-              }`}
-            >
-              <LockKeyhole size={16} />
-              Staff &amp; Doctors
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={role === "patient"}
-              onClick={() => setRole("patient")}
-              className={`flex h-10 items-center justify-center gap-2 rounded-md text-sm font-semibold ${
-                role === "patient"
-                  ? "bg-[#ECFEFB] text-[#0A7490]"
-                  : "text-[#4A5A60]"
-              }`}
-            >
-              <UserRound size={16} />
-              Patients
-            </button>
-          </div>
-
-          {role === "staff" ? (
-            <form action={formAction} className="mt-6 space-y-5">
-              {state.error && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-[#DC2626]/20 bg-[#DC2626]/10 p-3 text-sm text-[#991B1B]"
-                >
-                  {state.error}
-                </div>
-              )}
-              <label
-                htmlFor="email"
-                className="block text-sm font-semibold"
-              >
-                Email address
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoFocus
-                  autoComplete="username"
-                  required
-                  className="mt-2 h-11 w-full rounded-lg border border-[var(--border)] bg-white px-3 text-base outline-none dark:bg-[#10303A]"
-                  placeholder="name@lab.com"
-                />
-              </label>
-              <label
-                htmlFor="password"
-                className="block text-sm font-semibold"
-              >
-                Password
-                <div className="relative mt-2">
-                  <input
-                    id="password"
-                    name="password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="current-password"
-                    required
-                    className="h-11 w-full rounded-lg border border-[var(--border)] bg-white px-3 pr-11 text-base outline-none dark:bg-[#10303A]"
-                    placeholder="Enter your password"
-                  />
-                  <button
-                    type="button"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    onClick={() => setShowPassword((value) => !value)}
-                    className="absolute inset-y-0 end-0 flex w-11 items-center justify-center text-[#4A5A60]"
-                  >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-              </label>
-              <div className="text-right text-sm">
-                <Link
-                  href="/forgot-password"
-                  className="font-semibold text-[#0A7490] dark:text-[#5EE0D1]"
-                >
-                  Forgot password?
-                </Link>
-              </div>
-              <button
-                type="submit"
-                disabled={isPending}
-                className="brand-gradient flex h-12 w-full items-center justify-center gap-2 rounded-lg text-sm font-bold text-[#04222A] shadow-[0_0_24px_rgba(45,212,191,.28)] disabled:cursor-not-allowed disabled:opacity-70"
-              >
-                {isPending ? (
-                  <>
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#04222A]/30 border-t-[#04222A]" />
-                    Signing in…
-                  </>
-                ) : (
-                  <>
-                    <Check size={18} />
-                    Sign in
-                  </>
-                )}
-              </button>
-            </form>
-          ) : (
-            <form action={patientFormAction} className="mt-6 space-y-5" role="tabpanel">
-              {patientState.error && (
-                <div role="alert" className="rounded-lg border border-[#DC2626]/20 bg-[#DC2626]/10 p-3 text-sm text-[#991B1B]">
-                  {patientState.error}
-                </div>
-              )}
-              <p className="text-sm text-[#4A5A60] dark:text-[#9FB8BC]">
-                Use the email and password provided when your laboratory activated your portal account.
-              </p>
-              <label htmlFor="patient-email" className="block text-sm font-semibold">
-                Email address
-                <input
-                  id="patient-email"
-                  name="email"
-                  type="email"
-                  autoComplete="username"
-                  required
-                  className="mt-2 h-11 w-full rounded-lg border border-[var(--border)] bg-white px-3 text-base outline-none dark:bg-[#10303A]"
-                  placeholder="you@example.com"
-                />
-              </label>
-              <label htmlFor="patient-password" className="block text-sm font-semibold">
-                Password
-                <div className="relative mt-2">
-                  <input
-                    id="patient-password"
-                    name="password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="current-password"
-                    required
-                    className="h-11 w-full rounded-lg border border-[var(--border)] bg-white px-3 pr-11 text-base outline-none dark:bg-[#10303A]"
-                    placeholder="Enter your password"
-                  />
-                  <button
-                    type="button"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    onClick={() => setShowPassword((value) => !value)}
-                    className="absolute inset-y-0 end-0 flex w-11 items-center justify-center text-[#4A5A60]"
-                  >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-              </label>
-              <div className="text-right text-sm">
-                <Link href="/forgot-password" className="font-semibold text-[#0A7490] dark:text-[#5EE0D1]">
-                  Forgot password?
-                </Link>
-              </div>
-              <button
-                type="submit"
-                disabled={patientPending}
-                className="brand-gradient flex h-12 w-full items-center justify-center gap-2 rounded-lg text-sm font-bold text-[#04222A] shadow-[0_0_24px_rgba(45,212,191,.28)] disabled:cursor-not-allowed disabled:opacity-70"
-              >
-                {patientPending ? "Signing in…" : "Sign in to patient portal"}
-              </button>
-            </form>
-          )}
-        </div>
-      </section>
-    </main>
+    </div>
   );
 }
