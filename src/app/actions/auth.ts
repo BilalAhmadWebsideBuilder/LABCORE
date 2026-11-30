@@ -1,6 +1,7 @@
 "use server";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDashboardPath } from "@/lib/auth/roles";
 import { getSupabaseEnvironment } from "@/lib/supabase/env";
@@ -243,11 +244,31 @@ export async function updatePassword(
 }
 
 export async function signOut() {
+  const cookieStore = await cookies();
+  const demoReturnTo = cookieStore.get("demo_return_to")?.value ?? null;
+  const superadminRefresh = cookieStore.get("demo_superadmin_refresh")?.value ?? null;
+
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.signOut();
 
   if (error) {
     throw new Error(`Could not sign out: ${error.message}`);
+  }
+
+  cookieStore.delete("demo_return_to");
+  cookieStore.delete("demo_superadmin_refresh");
+
+  if (
+    process.env.NODE_ENV !== "production" &&
+    demoReturnTo === "/platform/demo" &&
+    superadminRefresh
+  ) {
+    const { error: restoreError } = await supabase.auth.refreshSession({
+      refresh_token: superadminRefresh,
+    });
+    if (!restoreError) {
+      redirect("/platform/demo");
+    }
   }
 
   redirect("/login");

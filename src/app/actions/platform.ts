@@ -1,7 +1,10 @@
 "use server";
 
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseEnvironment } from "@/lib/supabase/env";
@@ -402,4 +405,95 @@ export async function updateLabAccess(
       ? `Access updated — freezes on ${new Date(expiry.expiresAt).toLocaleDateString()}.`
       : "Access updated to Lifetime (active).",
   };
+}
+
+const DEMO_ACCOUNT_ROUTES: Record<string, string> = {
+  "developer@labcore.demo": "/platform",
+  "admin@lab2.demo": "/lab",
+  "manager@lab2.demo": "/lab",
+  "reception@lab2.demo": "/lab",
+  "tech@lab2.demo": "/lab",
+  "accounts@lab2.demo": "/lab",
+  "doctor@lab2.demo": "/lab",
+  "patient@lab2.demo": "/portal",
+};
+
+export async function signInAsDemoAccount(email: string): Promise<{ error: string | null }> {
+  if (process.env.NODE_ENV === "production") {
+    return { error: "Demo role switching is disabled in production builds." };
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const targetPath = DEMO_ACCOUNT_ROUTES[normalizedEmail];
+  if (!targetPath) {
+    return { error: "Unknown demo account." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data: isDeveloper, error: devErr } = await supabase.rpc("is_platform_developer");
+  if (devErr || !isDeveloper) {
+    return { error: "Platform developer access required." };
+  }
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  const superadminRefreshToken = sessionData?.session?.refresh_token ?? null;
+
+  let credentialsRaw: string;
+  try {
+    const filePath = path.join(process.cwd(), "parity", "accounts.local.json");
+    credentialsRaw = await readFile(filePath, "utf8");
+  } catch {
+    return {
+      error:
+        "Local demo credentials file (parity/accounts.local.json) was not found. Run parity/seed-accounts.mjs against local Supabase first.",
+    };
+  }
+
+  let matchedPassword: string | null = null;
+  try {
+    const parsed = JSON.parse(credentialsRaw) as {
+      accounts?: Array<{ email?: string; password?: string }>;
+    };
+    const found = parsed.accounts?.find(
+      (a) => typeof a.email === "string" && a.email.toLowerCase() === normalizedEmail,
+    );
+    if (found && typeof found.password === "string" && found.password.length > 0) {
+      matchedPassword = found.password;
+    }
+  } catch {
+    return { error: "Could not read local demo credentials file." };
+  }
+
+  if (!matchedPassword) {
+    return { error: `No local password found for ${normalizedEmail}.` };
+  }
+
+  const { error: signInErr } = await supabase.auth.signInWithPassword({
+    email: normalizedEmail,
+    password: matchedPassword,
+  });
+
+  if (signInErr) {
+    return {
+      error: `Could not sign in as ${normalizedEmail}: ${signInErr.message}. Ensure your active Supabase project has the seeded demo accounts.`,
+    };
+  }
+
+  const cookieStore = await cookies();
+  cookieStore.set("demo_return_to", "/platform/demo", {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 4,
+  });
+  if (superadminRefreshToken) {
+    cookieStore.set("demo_superadmin_refresh", superadminRefreshToken, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 4,
+    });
+  }
+
+  redirect(targetPath);
 }

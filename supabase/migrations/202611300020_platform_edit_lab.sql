@@ -70,8 +70,6 @@ begin
   update public.labs
   set
     name = btrim(p_name),
-    currency = p_currency,
-    timezone = coalesce(nullif(btrim(p_timezone), ''), timezone),
     logo_path = coalesce(p_logo_path, logo_path),
     updated_at = now()
   where id = p_lab_id;

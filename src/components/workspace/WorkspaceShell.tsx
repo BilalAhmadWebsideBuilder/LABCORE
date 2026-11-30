@@ -133,12 +133,15 @@ export function WorkspaceShell({
   // Filter visible items based on granted pages or fallback
   const visibleNavigation = NAVIGATION_ITEMS.filter((item) => {
     if (platformMode) {
-      return ["labs", "help"].includes(item.page);
+      return ["labs", "demo", "help"].includes(item.page);
     }
     return grantedPages.includes(item.page);
   }).map((item) => {
     if (platformMode && item.page === "help") {
       return { ...item, href: "/platform/help" };
+    }
+    if (platformMode && item.page === "demo") {
+      return { ...item, href: "/platform/demo" };
     }
     return item;
   });
@@ -187,7 +190,10 @@ export function WorkspaceShell({
 
         <nav className="flex flex-col gap-1 flex-1" aria-label="Main Navigation">
           {visibleNavigation.map(({ label, href, emoji }) => {
-            const isActive = href === "/lab" ? pathname === "/lab" : pathname.startsWith(href);
+            const isActive =
+              href === "/lab" || href === "/platform"
+                ? pathname === href
+                : pathname.startsWith(href);
             return (
               <Link
                 key={href}

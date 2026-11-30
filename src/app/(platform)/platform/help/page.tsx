@@ -16,7 +16,7 @@ export default async function PlatformHelp() {
       labName="LabCore Platform"
       userName="Developer"
       roleLabel="Platform Super Admin"
-      grantedPages={["labs", "help"]}
+      grantedPages={["labs", "demo", "help"]}
     >
       <div className="pg">
         <div className="card" style={{ padding: 20 }}>

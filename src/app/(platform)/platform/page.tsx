@@ -15,7 +15,7 @@ export default async function PlatformDashboard() {
     supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
     supabase
       .from("labs")
-      .select("id, name, slug, status, currency, timezone, logo_path, created_at, access_expires_at")
+      .select("id, name, slug, status, logo_path, created_at, access_expires_at")
       .order("created_at", { ascending: false }),
     supabase
       .from("memberships")
@@ -30,7 +30,7 @@ export default async function PlatformDashboard() {
     if (primaryQuery.error.message.includes("access_expires_at")) {
       const fallback = await supabase
         .from("labs")
-        .select("id, name, slug, status, currency, timezone, logo_path, created_at")
+        .select("id, name, slug, status, logo_path, created_at")
         .order("created_at", { ascending: false });
       if (fallback.error) {
         throw new Error(`Could not load laboratory directory: ${fallback.error.message}`);
@@ -70,7 +70,7 @@ export default async function PlatformDashboard() {
       labName="LabCore Platform"
       userName={profile?.full_name?.trim() || "Developer"}
       roleLabel="Platform Super Admin"
-      grantedPages={["labs", "help"]}
+      grantedPages={["labs", "demo", "help"]}
     >
       <div className="pg">
         <PlatformLabsConsole labs={labs} />
