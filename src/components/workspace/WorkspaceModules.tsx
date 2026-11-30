@@ -56,7 +56,24 @@ function Feedback({ state }: { state: { error: string | null; success: string | 
 }
 
 export type PatientChoice = { id: string; label: string };
-export type TestChoice = { id: string; code: string; name: string; price: number };
+export type TestChoice = {
+  id: string;
+  code: string;
+  name: string;
+  price: number;
+  category?: string;
+  sampleType?: string;
+  tatHours?: number;
+};
+export type DoctorChoice = { id: string; full_name: string };
+export type LabReceiptMeta = {
+  labName: string;
+  address: string;
+  phone: string;
+  currency: string;
+  receiptFormat: string;
+  receiptFooter: string;
+};
 export type InvoiceRow = {
   id: string;
   invoice_number: string;
@@ -224,63 +241,355 @@ function ActionMessage({ state }: { state: { error: string | null; success: stri
 export function InvoiceBuilder({
   patients,
   tests,
+  categories = [],
+  doctors = [],
+  labMeta,
 }: {
   patients: PatientChoice[];
   tests: TestChoice[];
+  categories?: string[];
+  doctors?: DoctorChoice[];
+  labMeta?: LabReceiptMeta;
 }) {
   const [state, action, pending] = useActionState(createLabInvoice, emptyWorkflow);
+  const [search, setSearch] = useState("");
+  const [selectedCat, setSelectedCat] = useState("All");
+  const [sampleFilter, setSampleFilter] = useState("All");
+  const [sortBy, setSortBy] = useState<"name" | "price" | "tat">("name");
+  const [cartIds, setCartIds] = useState<string[]>([]);
+  const [patientId, setPatientId] = useState(patients[0]?.id ?? "__new__");
+  const [newName, setNewName] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [newGender, setNewGender] = useState("male");
+  const [discount, setDiscount] = useState(0);
+  const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [amountPaid, setAmountPaid] = useState("");
+  const [referredBy, setReferredBy] = useState("");
+  const [receiptOpen, setReceiptOpen] = useState(true);
+
+  const currency = labMeta?.currency ?? "PKR";
+  const fmt = (n: number) => `${currency} ${Number(n).toLocaleString()}`;
+
+  const deptList = categories.length
+    ? categories
+    : Array.from(new Set(tests.map((t) => t.category).filter(Boolean))) as string[];
+
+  const filteredTests = tests
+    .filter((t) => {
+      const q = search.trim().toLowerCase();
+      if (q && !`${t.name} ${t.code}`.toLowerCase().includes(q)) return false;
+      if (selectedCat !== "All" && (t.category || "General") !== selectedCat) return false;
+      if (sampleFilter !== "All" && (t.sampleType || "Blood") !== sampleFilter) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === "price") return a.price - b.price;
+      if (sortBy === "tat") return (a.tatHours ?? 24) - (b.tatHours ?? 24);
+      return a.name.localeCompare(b.name);
+    });
+
+  const cartTests = cartIds
+    .map((id) => tests.find((t) => t.id === id))
+    .filter((t): t is TestChoice => Boolean(t));
+
+  const subtotal = cartTests.reduce((sum, t) => sum + Number(t.price), 0);
+  const total = Math.max(0, subtotal - (Number(discount) || 0));
+  const paidNum = amountPaid === "" ? total : Math.min(total, Math.max(0, Number(amountPaid) || 0));
+  const balance = Math.max(0, total - paidNum);
+
+  const toggleTest = (id: string) => {
+    setCartIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const selectedPatientLabel =
+    patientId === "__new__"
+      ? newName || "Walk-in patient"
+      : patients.find((p) => p.id === patientId)?.label ?? "Patient";
+
   return (
-    <section className="workspace-card">
-      <p className="workspace-eyebrow">New visit</p>
-      <h2>Create invoice</h2>
-      {patients.length === 0 || tests.length === 0 ? (
-        <p className="patient-empty">Add an active patient and catalog test before billing.</p>
+    <>
+      {tests.length === 0 ? (
+        <div className="card">
+          <p className="em">Add an active catalog test before billing.</p>
+        </div>
       ) : (
-        <form action={action} className="patient-form">
-          <ActionMessage state={state} />
-          <label className="patient-form-full">
-            Patient
-            <select name="patientId" required defaultValue="">
-              <option value="" disabled>Select patient</option>
-              {patients.map((patient) => <option key={patient.id} value={patient.id}>{patient.label}</option>)}
+        <div className="bl">
+          <div>
+            <div className="tb">
+              <input
+                placeholder="Search tests by name or code…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <select
+                style={{ maxWidth: 170 }}
+                value={sampleFilter}
+                onChange={(e) => setSampleFilter(e.target.value)}
+                aria-label="Filter by sample type"
+              >
+                {["All", "Blood", "Urine", "Stool", "Serum", "Swab"].map((s) => (
+                  <option key={s} value={s}>
+                    {s === "All" ? "All sample types" : s}
+                  </option>
+                ))}
+              </select>
+              <select
+                style={{ maxWidth: 170 }}
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as "name" | "price" | "tat")}
+                aria-label="Sort tests"
+              >
+                <option value="name">Sort: name</option>
+                <option value="price">Sort: lowest price</option>
+                <option value="tat">Sort: fastest report</option>
+              </select>
+            </div>
+
+            <div className="chips">
+              {["All", ...deptList].map((cat) => (
+                <button
+                  type="button"
+                  key={cat}
+                  className={`chip${selectedCat === cat ? " on" : ""}`}
+                  onClick={() => setSelectedCat(cat)}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            <div className="tg">
+              {filteredTests.length === 0 ? (
+                <div className="em">No tests match this search.</div>
+              ) : (
+                filteredTests.map((t) => {
+                  const inCart = cartIds.includes(t.id);
+                  return (
+                    <button
+                      type="button"
+                      key={t.id}
+                      className={`tc${inCart ? " in" : ""}`}
+                      onClick={() => toggleTest(t.id)}
+                    >
+                      <div>
+                        <b>{t.name}</b>
+                        <br />
+                        <small style={{ color: "var(--mut)" }}>
+                          {t.code} · {t.category || "Lab"} · {t.sampleType || "Blood"}
+                        </small>
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
+                        <b>{fmt(t.price)}</b>
+                        <span className={`bd${inCart ? "" : " w"}`}>
+                          {inCart ? "✓ Added" : `${t.tatHours ?? 4} h`}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <form action={action} className="card cart" onSubmit={() => setReceiptOpen(true)}>
+            <h3>🛒 Cart</h3>
+            <ActionMessage state={state} />
+            <label htmlFor="bp">Patient</label>
+            <select
+              id="bp"
+              name="patientId"
+              value={patientId}
+              onChange={(e) => setPatientId(e.target.value)}
+            >
+              <option value="__new__">＋ New patient</option>
+              {patients.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
             </select>
-          </label>
-          <fieldset className="workspace-choice-list patient-form-full">
-            <legend>Tests</legend>
-            {tests.map((test) => (
-              <label className="workspace-choice-row" key={test.id}>
-                <input type="checkbox" name="serviceIds" value={test.id} />
-                <span>{test.name} ({test.code})</span>
-                <strong>{Number(test.price).toFixed(2)}</strong>
-              </label>
+
+            {patientId === "__new__" && (
+              <div className="fg" style={{ margin: "8px 0" }}>
+                <div className="full">
+                  <label>Full name *</label>
+                  <input
+                    name="newPatientName"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label>Phone *</label>
+                  <input
+                    name="newPatientPhone"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label>Gender</label>
+                  <select
+                    name="newPatientGender"
+                    value={newGender}
+                    onChange={(e) => setNewGender(e.target.value)}
+                  >
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {cartIds.map((id) => (
+              <input key={id} type="hidden" name="serviceIds" value={id} />
             ))}
-          </fieldset>
-          <label>
-            Discount
-            <input name="discount" type="number" min="0" step="0.01" defaultValue="0" />
-          </label>
-          <label>
-            Discount reason
-            <input name="discountReason" maxLength={240} />
-          </label>
-          <label>
-            Initial payment
-            <input name="initialPayment" type="number" min="0" step="0.01" defaultValue="0" />
-          </label>
-          <label>
-            Payment method
-            <select name="paymentMethod" defaultValue="cash">
-              <option value="cash">Cash</option><option value="card">Card</option>
-              <option value="bank_transfer">Bank transfer</option>
-              <option value="mobile_wallet">Mobile wallet</option><option value="other">Other</option>
-            </select>
-          </label>
-          <button type="submit" className="workspace-primary-button patient-form-full" disabled={pending}>
-            {pending ? "Creating…" : "Create invoice"}
-          </button>
-        </form>
+            <input type="hidden" name="initialPayment" value={paidNum} />
+            <input type="hidden" name="discountReason" value={referredBy ? `Ref: ${referredBy}` : ""} />
+
+            <div style={{ margin: "10px 0" }}>
+              {cartTests.length === 0 ? (
+                <div className="em">No tests yet. Tap a test to add it.</div>
+              ) : (
+                <div className="w">
+                  <table style={{ minWidth: 0 }}>
+                    <thead>
+                      <tr>
+                        <th>Test</th>
+                        <th>Price</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cartTests.map((t) => (
+                        <tr key={t.id}>
+                          <td>{t.name}</td>
+                          <td>{fmt(t.price)}</td>
+                          <td>
+                            <button
+                              type="button"
+                              className="btn g s ib"
+                              aria-label="Remove"
+                              onClick={() => toggleTest(t.id)}
+                            >
+                              ✕
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="fg">
+              <div>
+                <label>Discount ({currency})</label>
+                <input
+                  name="discount"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={discount || ""}
+                  onChange={(e) => setDiscount(Number(e.target.value) || 0)}
+                />
+              </div>
+              <div>
+                <label>Payment</label>
+                <select
+                  name="paymentMethod"
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                >
+                  <option value="cash">Cash</option>
+                  <option value="card">Card</option>
+                  <option value="bank_transfer">Bank transfer</option>
+                  <option value="mobile_wallet">Mobile wallet</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div className="full">
+                <label>Amount paid (blank = full)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder={String(total)}
+                  value={amountPaid}
+                  onChange={(e) => setAmountPaid(e.target.value)}
+                />
+              </div>
+              {doctors.length > 0 && (
+                <div className="full">
+                  <label>Referred by</label>
+                  <select value={referredBy} onChange={(e) => setReferredBy(e.target.value)}>
+                    <option value="">Self / walk-in</option>
+                    {doctors.map((d) => (
+                      <option key={d.id} value={d.full_name}>
+                        {d.full_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="sm" style={{ margin: "10px 0" }}>
+              <p><span>Subtotal</span><b>{fmt(subtotal)}</b></p>
+              <p><span>Total after discount</span><b>{fmt(total)}</b></p>
+              <p><span>Balance due</span><b>{fmt(balance)}</b></p>
+            </div>
+
+            <button type="submit" className="btn" style={{ width: "100%" }} disabled={pending || cartTests.length === 0}>
+              {pending ? "Saving…" : "Complete bill"}
+            </button>
+          </form>
+        </div>
       )}
-    </section>
+
+      {state.success && state.invoiceNumber && receiptOpen && (
+        <div className="ov" onClick={(e) => { if (e.target === e.currentTarget) setReceiptOpen(false); }}>
+          <div className="pap">
+            <h3 style={{ margin: 0 }}>{labMeta?.labName || "LabCore"}</h3>
+            <small>
+              {labMeta?.receiptFormat || "Thermal 80mm"} receipt · {state.invoiceNumber} · {new Date().toLocaleDateString()}
+            </small>
+            <p>Patient: <b>{selectedPatientLabel}</b></p>
+            {cartTests.length > 0 && (
+              <div className="w">
+                <table>
+                  <thead>
+                    <tr><th>Test</th><th>Price</th></tr>
+                  </thead>
+                  <tbody>
+                    {cartTests.map((t) => (
+                      <tr key={t.id}><td>{t.name}</td><td>{fmt(t.price)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p>
+              Total <b>{fmt(total)}</b><br />
+              Paid {fmt(paidNum)}<br />
+              Balance due {fmt(balance)}
+            </p>
+            {labMeta?.receiptFooter && <p><small>{labMeta.receiptFooter}</small></p>}
+            <p className="np" style={{ display: "flex", gap: 8 }}>
+              {state.invoiceId && (
+                <a className="btn" href={`/lab/print/invoice/${state.invoiceId}`}>Open print view</a>
+              )}
+              <button type="button" className="btn" onClick={() => window.print()}>Print</button>
+              <button type="button" className="btn g" onClick={() => setReceiptOpen(false)}>Close</button>
+            </p>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -618,31 +927,91 @@ export function InvoiceHistory({
   canPay: boolean;
   canRequestPrint: boolean;
 }) {
+  const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRow | null>(null);
+
   return (
-    <section className="workspace-card">
-      <div className="workspace-record-list">
-        {invoices.length === 0 && <p className="patient-empty">No invoices found for this laboratory.</p>}
-        {invoices.map((invoice) => (
-          <article className="workspace-record-card" key={invoice.id}>
-            <div className="workspace-record-row">
-              <span>
-                <strong>{invoice.invoice_number}</strong>
-                <small>{invoice.patient_name} · {new Date(invoice.created_at).toLocaleDateString()}</small>
-              </span>
-              <span>
-                <strong>{invoice.status}</strong>
-                <small>Total {Number(invoice.total).toFixed(2)} · Paid {Number(invoice.paid).toFixed(2)} · Due {Number(invoice.balance).toFixed(2)}</small>
-              </span>
-            </div>
-            {canPay && invoice.balance > 0 && <PaymentForm invoice={invoice} />}
-            <a className="workspace-secondary-button print-link" href={`/lab/print/invoice/${invoice.id}`}>
-              Print / Save as PDF
-            </a>
-            {canRequestPrint && <PrintRequestForm invoiceId={invoice.id} />}
-          </article>
-        ))}
-      </div>
-    </section>
+    <>
+      <section className="card">
+        <h3 style={{ margin: "0 0 10px" }}>Invoice history</h3>
+        {invoices.length === 0 ? (
+          <p className="em">No invoices yet.</p>
+        ) : (
+          <div className="w">
+            <table className="proto-table">
+              <thead>
+                <tr>
+                  <th>Invoice</th>
+                  <th>Patient</th>
+                  <th>Date</th>
+                  <th>Total</th>
+                  <th>Paid</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {invoices.map((invoice) => (
+                  <tr key={invoice.id}>
+                    <td><b>{invoice.invoice_number}</b></td>
+                    <td>{invoice.patient_name}</td>
+                    <td>{new Date(invoice.created_at).toLocaleDateString()}</td>
+                    <td>PKR {Number(invoice.total).toLocaleString()}</td>
+                    <td>PKR {Number(invoice.paid).toLocaleString()}</td>
+                    <td>
+                      {invoice.balance <= 0 ? (
+                        <span className="bd">Paid</span>
+                      ) : (
+                        <span className="bd w">Due PKR {Number(invoice.balance).toLocaleString()}</span>
+                      )}
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                        <button
+                          type="button"
+                          className="btn g s"
+                          onClick={() => setSelectedInvoice(invoice)}
+                        >
+                          View receipt
+                        </button>
+                        <a className="btn g s" href={`/lab/print/invoice/${invoice.id}`}>
+                          Print PDF
+                        </a>
+                        {canRequestPrint && <PrintRequestForm invoiceId={invoice.id} />}
+                      </div>
+                      {canPay && invoice.balance > 0 && (
+                        <div style={{ marginTop: 6 }}>
+                          <PaymentForm invoice={invoice} />
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {selectedInvoice && (
+        <div className="ov" onClick={(e) => { if (e.target === e.currentTarget) setSelectedInvoice(null); }}>
+          <div className="pap">
+            <h3 style={{ margin: 0 }}>LabCore</h3>
+            <small>Receipt · {selectedInvoice.invoice_number} · {new Date(selectedInvoice.created_at).toLocaleDateString()}</small>
+            <p>Patient: <b>{selectedInvoice.patient_name}</b></p>
+            <p>
+              Total <b>PKR {Number(selectedInvoice.total).toLocaleString()}</b><br />
+              Paid PKR {Number(selectedInvoice.paid).toLocaleString()}<br />
+              Balance due PKR {Number(selectedInvoice.balance).toLocaleString()}
+            </p>
+            <p className="np" style={{ display: "flex", gap: 8 }}>
+              <a className="btn" href={`/lab/print/invoice/${selectedInvoice.id}`}>Full print view</a>
+              <button type="button" className="btn" onClick={() => window.print()}>Print</button>
+              <button type="button" className="btn g" onClick={() => setSelectedInvoice(null)}>Close</button>
+            </p>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -670,36 +1039,81 @@ export function SampleQueue({
   canAssign: boolean;
   canUpdate: boolean;
 }) {
+  const columns = [
+    { key: "collected", label: "Collected", icon: "🧫" },
+    { key: "processing", label: "Processing", icon: "⚙️" },
+    { key: "done", label: "Done", icon: "✅" },
+  ] as const;
+
+  const classify = (s: SampleRow): "collected" | "processing" | "done" => {
+    if (s.order_status === "completed" || s.order_status === "reported" || s.order_status === "approved" || s.order_status === "published") {
+      return "done";
+    }
+    if (s.order_status === "in_progress") return "processing";
+    return "collected";
+  };
+
   return (
-    <section className="workspace-card">
-      <div className="workspace-record-list">
-        {samples.length === 0 && <p className="patient-empty">No sample work is available for your role.</p>}
-        {samples.map((sample) => (
-          <article className="workspace-record-card" key={sample.id}>
-            <div className="workspace-record-row">
-              <span>
-                <strong>{sample.barcode} · {sample.test_name}</strong>
-                <small>{sample.patient_name} ({sample.patient_code}) · Order: {sample.order_status}</small>
-              </span>
-              <span className={`workspace-status status-${sample.status}`}>{sample.status.replaceAll("_", " ")}</span>
-            </div>
-            {canAssign && (
-              <AssignOrderForm
-                sample={sample}
-                technicians={assignableStaff.filter((staff) => staff.role === "technician" && staff.active)}
-                doctors={assignableStaff.filter((staff) => staff.role === "reporting_doctor" && staff.active)}
-              />
+    <div className="kb">
+      {columns.map((col) => {
+        const list = samples.filter((s) => classify(s) === col.key);
+        return (
+          <div className="kc" key={col.key}>
+            <h4>
+              <span>{col.icon} {col.label}</span>
+              <span className="bd">{list.length}</span>
+            </h4>
+            {list.length === 0 ? (
+              <div className="em">No samples here.</div>
+            ) : (
+              list.map((sample) => (
+                <div className="k" key={sample.id}>
+                  <b>{sample.barcode}</b> · {sample.test_name}
+                  <br />
+                  <small style={{ color: "var(--mut)" }}>
+                    {sample.patient_name} ({sample.patient_code}) · {sample.status.replaceAll("_", " ")}
+                  </small>
+                  {sample.rejection_reason && (
+                    <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--bad)" }}>
+                      Reason: {sample.rejection_reason}
+                    </p>
+                  )}
+                  {canAssign && (
+                    <div style={{ marginTop: 8 }}>
+                      <AssignOrderForm
+                        sample={sample}
+                        technicians={assignableStaff.filter((staff) => staff.role === "technician" && staff.active)}
+                        doctors={assignableStaff.filter((staff) => staff.role === "reporting_doctor" && staff.active)}
+                      />
+                    </div>
+                  )}
+                  {canUpdate && sample.status === "pending" && (
+                    <div style={{ marginTop: 8 }}>
+                      <SampleTransitionForm sample={sample} options={["collected", "rejected"]} />
+                    </div>
+                  )}
+                  {canUpdate && sample.status === "rejected" && (
+                    <div style={{ marginTop: 8 }}>
+                      <SampleTransitionForm sample={sample} options={["recollected"]} />
+                    </div>
+                  )}
+                  {canUpdate && sample.status !== "pending" && sample.order_status === "sample_collected" && (
+                    <div style={{ marginTop: 8 }}>
+                      <OrderTransitionForm orderItemId={sample.order_item_id} status="in_progress" label="Start processing →" />
+                    </div>
+                  )}
+                  {canUpdate && sample.order_status === "in_progress" && (
+                    <div style={{ marginTop: 8 }}>
+                      <OrderTransitionForm orderItemId={sample.order_item_id} status="completed" label="Mark done →" />
+                    </div>
+                  )}
+                </div>
+              ))
             )}
-            {sample.rejection_reason && <p className="workspace-page-description">Reason: {sample.rejection_reason}</p>}
-            {canUpdate && sample.status === "pending" && <SampleTransitionForm sample={sample} options={["collected", "rejected"]} />}
-            {canUpdate && sample.status === "rejected" && <SampleTransitionForm sample={sample} options={["recollected"]} />}
-            {canUpdate && sample.status !== "pending" && sample.order_status === "sample_collected" && (
-              <OrderTransitionForm orderItemId={sample.order_item_id} status="in_progress" label="Start processing" />
-            )}
-          </article>
-        ))}
-      </div>
-    </section>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -784,65 +1198,140 @@ export function ReportsWorkspace({
   canReview: boolean;
   canPublish: boolean;
 }) {
+  const [viewReport, setViewReport] = useState<ReportRow | null>(null);
+
+  const statusBadge = (status: string) => {
+    const label = status.replaceAll("_", " ");
+    const cls = status === "published" || status === "approved" ? "bd" : status === "changes_required" ? "bd b" : "bd w";
+    return <span className={cls} style={{ textTransform: "capitalize" }}>{label}</span>;
+  };
+
   return (
-    <div className="workspace-module-grid">
-      {canUpload && eligibleOrders.map((order) => order.status === "in_progress"
-        ? <ResultEntryForm key={order.id} order={order} />
-        : <section className="workspace-card" key={order.id}>
-            <p className="workspace-eyebrow">Resume result entry</p>
-            <h2>{order.test_name}</h2>
-            <p className="workspace-page-description">{order.patient_name} ({order.patient_code})</p>
-            <OrderTransitionForm
-              orderItemId={order.id}
-              status="in_progress"
-              label="Resume processing"
-            />
-          </section>)}
-      <section className="workspace-card">
-        <p className="workspace-eyebrow">Clinical workflow</p>
-        <h2>Results and review</h2>
-        <div className="workspace-record-list">
-          {reports.length === 0 && <p className="patient-empty">No report results are available for your assignments.</p>}
-          {reports.map((report) => (
-            <article className="workspace-record-card" key={report.id}>
-              <div className="workspace-record-row">
-                <span>
-                  <strong>{report.test_name} · {report.status.replaceAll("_", " ")}</strong>
-                  <small>{report.patient_name} ({report.patient_code})</small>
-                </span>
-              </div>
-              <pre className="workspace-result-text">{report.result_text}</pre>
-              {report.attachments.length > 0 && (
-                <ul className="workspace-file-list">
-                  {report.attachments.map((file) => (
-                    <li key={file.file_id}>
-                      <a href={`/lab/attachments/${file.file_id}`} rel="noreferrer">
-                        {file.file_name}
-                      </a>
-                      <small>{(Number(file.file_size_bytes) / 1024 / 1024).toFixed(2)} MB · malware scan clean</small>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {canUpload && report.status !== "published" && (
-                <ReportAttachmentForm reportResultId={report.id} />
-              )}
-              {canReview && report.status === "entered" && (
-                <ReviewForm reportResultId={report.id} />
-              )}
-              {canPublish && report.status === "approved" && (
-                <PublishForm reportResultId={report.id} />
-              )}
-              {report.status === "published" && (
-                <a className="workspace-secondary-button print-link" href={`/lab/print/report/${report.id}`}>
-                  Print / Save as PDF
-                </a>
-              )}
-            </article>
-          ))}
-        </div>
+    <>
+      <section className="card">
+        <h3 style={{ margin: "0 0 10px" }}>Reports</h3>
+        {eligibleOrders.length === 0 && reports.length === 0 ? (
+          <p className="em">No reports available yet. They appear here once samples are processed.</p>
+        ) : (
+          <div className="w">
+            <table className="proto-table">
+              <thead>
+                <tr>
+                  <th>Patient</th>
+                  <th>Test</th>
+                  <th>Result</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {canUpload && eligibleOrders.map((order) => (
+                  <tr key={`order-${order.id}`}>
+                    <td>
+                      <b>{order.patient_name}</b>
+                      <br />
+                      <small style={{ color: "var(--mut)" }}>{order.patient_code}</small>
+                    </td>
+                    <td>{order.test_name}</td>
+                    <td><span className="em">–</span></td>
+                    <td><span className="bd b">Awaiting result</span></td>
+                    <td>
+                      {order.status === "in_progress" ? (
+                        <InlineResultForm orderItemId={order.id} />
+                      ) : (
+                        <OrderTransitionForm orderItemId={order.id} status="in_progress" label="Resume processing" />
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {reports.map((report) => (
+                  <tr key={report.id}>
+                    <td>
+                      <b>{report.patient_name}</b>
+                      <br />
+                      <small style={{ color: "var(--mut)" }}>{report.patient_code}</small>
+                    </td>
+                    <td>{report.test_name}</td>
+                    <td>
+                      <div style={{ maxWidth: 280, whiteSpace: "pre-wrap", fontSize: 13 }}>
+                        {report.result_text || <span className="em">–</span>}
+                      </div>
+                      {report.attachments.length > 0 && (
+                        <div style={{ marginTop: 4, display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          {report.attachments.map((file) => (
+                            <a key={file.file_id} href={`/lab/attachments/${file.file_id}`} style={{ fontSize: 12, color: "var(--pri)" }}>
+                              📎 {file.file_name}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                    <td>{statusBadge(report.status)}</td>
+                    <td>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                        {canReview && report.status === "entered" && (
+                          <ReviewForm reportResultId={report.id} />
+                        )}
+                        {canPublish && report.status === "approved" && (
+                          <PublishForm reportResultId={report.id} />
+                        )}
+                        {report.status === "published" && (
+                          <>
+                            <button type="button" className="btn s g" onClick={() => setViewReport(report)}>
+                              View report
+                            </button>
+                            <a className="btn s g" href={`/lab/print/report/${report.id}`}>
+                              Print PDF
+                            </a>
+                          </>
+                        )}
+                        {canUpload && report.status !== "published" && (
+                          <ReportAttachmentForm reportResultId={report.id} />
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
-    </div>
+
+      {viewReport && (
+        <div className="ov" onClick={(e) => { if (e.target === e.currentTarget) setViewReport(null); }}>
+          <div className="pap">
+            <h3 style={{ margin: 0 }}>Laboratory report</h3>
+            <small>{viewReport.patient_code} · Verified clinical result</small>
+            <p>
+              Patient: <b>{viewReport.patient_name}</b><br />
+              Test: <b>{viewReport.test_name}</b>
+            </p>
+            <p style={{ whiteSpace: "pre-wrap" }}>Result: {viewReport.result_text}</p>
+            <p><small>Reference ranges apply</small></p>
+            <p className="np" style={{ display: "flex", gap: 8 }}>
+              <a className="btn" href={`/lab/print/report/${viewReport.id}`}>Full print view</a>
+              <button type="button" className="btn" onClick={() => window.print()}>Print</button>
+              <button type="button" className="btn g" onClick={() => setViewReport(null)}>Close</button>
+            </p>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function InlineResultForm({ orderItemId }: { orderItemId: string }) {
+  const [state, action, pending] = useActionState(saveReportResult, emptyWorkflow);
+  return (
+    <form action={action} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+      <input type="hidden" name="orderItemId" value={orderItemId} />
+      <input name="resultText" placeholder="Result" style={{ width: 150 }} minLength={1} maxLength={10000} required />
+      <button className="btn s" type="submit" disabled={pending}>
+        {pending ? "Saving…" : "Save result"}
+      </button>
+      <ActionMessage state={state} />
+    </form>
   );
 }
 
@@ -863,28 +1352,6 @@ function ReportAttachmentForm({ reportResultId }: { reportResultId: string }) {
       {state.error && <p className="patient-form-message is-error" role="alert">{state.error}</p>}
       {state.success && <p className="patient-form-message" role="status">{state.success}</p>}
     </form>
-  );
-}
-
-function ResultEntryForm({ order }: { order: OrderChoice }) {
-  const [state, action, pending] = useActionState(saveReportResult, emptyWorkflow);
-  return (
-    <section className="workspace-card">
-      <p className="workspace-eyebrow">Result entry</p>
-      <h2>{order.test_name}</h2>
-      <p className="workspace-page-description">{order.patient_name} ({order.patient_code})</p>
-      <form action={action} className="patient-form">
-        <input type="hidden" name="orderItemId" value={order.id} />
-        <label className="patient-form-full">
-          Result text
-          <textarea name="resultText" minLength={1} maxLength={10000} required />
-        </label>
-        <ActionMessage state={state} />
-        <button className="workspace-primary-button patient-form-full" type="submit" disabled={pending}>
-          {pending ? "Submitting…" : "Send for review"}
-        </button>
-      </form>
-    </section>
   );
 }
 
@@ -1182,46 +1649,165 @@ export function ExpensesManager({ rows, canManage = true }: { rows: RecordRow[];
   );
 }
 
-export function AnalyticsCards({ values }: { values: Record<string, string | number | null> }) {
+export function AnalyticsCards({
+  values,
+  byDepartment = [],
+}: {
+  values: Record<string, string | number | null>;
+  byDepartment?: { department: string; revenue: number }[];
+}) {
   const metrics = [
-    ["Patients", values.patients], ["Visits", values.visits], ["Pending samples", values.pending_samples],
-    ["Pending reports", values.pending_reports], ["Revenue", values.revenue],
-    ["Outstanding", values.outstanding], ["Expenses", values.expenses], ["Estimated margin", values.estimated_margin],
-  ];
+    ["Patients", values.patients, ""],
+    ["Visits", values.visits, "v"],
+    ["Pending samples", values.pending_samples, "a"],
+    ["Pending reports", values.pending_reports, "t"],
+    ["Revenue", values.revenue, "m"],
+    ["Outstanding", values.outstanding, "o"],
+    ["Expenses", values.expenses, "o"],
+    ["Estimated margin", values.estimated_margin, "m"],
+  ] as const;
+
+  const maxDept = Math.max(1, ...byDepartment.map((d) => d.revenue));
+
   return (
-    <section className="workspace-stat-grid workspace-analytics-grid">
-      {metrics.map(([label, value]) => (
-        <article className="workspace-stat-card" key={String(label)}>
-          <p>{label}</p>
-          <strong>{value === null || value === undefined ? "Restricted" : typeof value === "number" ? value.toLocaleString() : value}</strong>
-        </article>
-      ))}
-      <p className="workspace-page-description">{values.margin_note}</p>
-    </section>
+    <>
+      <div className="stats">
+        {metrics.map(([label, value, variant]) => (
+          <div className={`st ${variant}`} key={String(label)}>
+            <span>{label}</span>
+            <div>
+              {value === null || value === undefined
+                ? "Restricted"
+                : typeof value === "number"
+                  ? value.toLocaleString()
+                  : value}
+            </div>
+          </div>
+        ))}
+      </div>
+      {values.margin_note && (
+        <p style={{ color: "var(--mut)", marginBottom: 14, fontSize: 13 }}>{values.margin_note}</p>
+      )}
+      {byDepartment.length > 0 && (
+        <div className="card">
+          <h3>Revenue by department</h3>
+          {byDepartment.map((d) => (
+            <div key={d.department} style={{ marginBottom: 10 }}>
+              <p style={{ margin: "6px 0" }}>
+                {d.department} · <b>PKR {Number(d.revenue).toLocaleString()}</b>
+              </p>
+              <div className="bar" style={{ width: `${Math.max(4, Math.round((d.revenue / maxDept) * 100))}%` }} />
+            </div>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
 export function StaffManager({ staff }: { staff: StaffRow[] }) {
+  const [search, setSearch] = useState("");
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [editingMember, setEditingMember] = useState<StaffRow | null>(null);
+
+  const visible = staff.filter((m) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return `${m.full_name} ${m.role} ${m.phone ?? ""}`.toLowerCase().includes(q);
+  });
+
   return (
-    <div className="workspace-module-grid">
-      <section className="workspace-card">
-        <p className="workspace-eyebrow">Team administration</p>
-        <h2>Invite staff</h2>
-        <InviteStaffForm />
-      </section>
-      <section className="workspace-card">
-        <p className="workspace-eyebrow">Memberships</p>
-        <h2>Staff and access</h2>
-        <div className="workspace-record-list">
-          {staff.map((member) => <StaffAccessForm key={member.user_id} member={member} />)}
-          {staff.length === 0 && <p className="patient-empty">No staff memberships found.</p>}
+    <>
+      <div className="tb">
+        <input
+          placeholder="Search users…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <button type="button" className="btn" onClick={() => setInviteOpen(true)}>
+          ＋ Add User
+        </button>
+      </div>
+
+      <div className="card">
+        {visible.length === 0 ? (
+          <div className="em">No users yet. Use Add User to create one.</div>
+        ) : (
+          <div className="w">
+            <table className="proto-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Phone</th>
+                  <th>Role</th>
+                  <th>Access</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((member) => (
+                  <tr key={member.user_id}>
+                    <td><b>{member.full_name || "Invited staff"}</b></td>
+                    <td>{member.phone || "–"}</td>
+                    <td style={{ textTransform: "capitalize" }}>{member.role.replaceAll("_", " ")}</td>
+                    <td>
+                      <span className="bd">
+                        {(member.page_keys.length || (defaultPages[member.role] ?? []).length)} pages
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`bd ${member.active ? "" : "b"}`}>
+                        {member.active ? "Active" : "Inactive"}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn g s ib"
+                        title="Edit user and pages"
+                        aria-label="Edit"
+                        onClick={() => setEditingMember(member)}
+                      >
+                        ✏️
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {inviteOpen && (
+        <div className="ov" onClick={(e) => { if (e.target === e.currentTarget) setInviteOpen(false); }}>
+          <div className="pap fm">
+            <div className="mh">
+              <h3>Add User</h3>
+              <button type="button" className="btn g s" aria-label="Close" onClick={() => setInviteOpen(false)}>✕</button>
+            </div>
+            <InviteStaffForm onClose={() => setInviteOpen(false)} />
+          </div>
         </div>
-      </section>
-    </div>
+      )}
+
+      {editingMember && (
+        <div className="ov" onClick={(e) => { if (e.target === e.currentTarget) setEditingMember(null); }}>
+          <div className="pap fm">
+            <div className="mh">
+              <h3>Edit User</h3>
+              <button type="button" className="btn g s" aria-label="Close" onClick={() => setEditingMember(null)}>✕</button>
+            </div>
+            <StaffAccessForm member={editingMember} onClose={() => setEditingMember(null)} />
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
-function InviteStaffForm() {
+function InviteStaffForm({ onClose }: { onClose: () => void }) {
   const [state, action, pending] = useActionState(inviteLabStaff, emptyAdmin);
   const [role, setRole] = useState("receptionist");
   const [selectedPages, setSelectedPages] = useState(defaultPages.receptionist);
@@ -1232,19 +1818,38 @@ function InviteStaffForm() {
   }
 
   return (
-    <form action={action} className="patient-form">
-      <label>Full name<input name="fullName" minLength={2} maxLength={120} required /></label>
-      <label>Email<input name="email" type="email" required /></label>
-      <label>Phone<input name="phone" type="tel" maxLength={32} /></label>
-      <label>Initial role
-        <select name="role" value={role} onChange={(event) => changeRole(event.target.value)}>
-          {Object.keys(defaultPages).map((value) => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}
-        </select>
-      </label>
-      <fieldset className="workspace-choice-list patient-form-full">
-        <legend>Initial page access</legend>
+    <form action={action}>
+      <ActionMessage state={state} />
+      <div className="fg">
+        <div>
+          <label>Full name *</label>
+          <input name="fullName" minLength={2} maxLength={120} required />
+        </div>
+        <div>
+          <label>Email (login) *</label>
+          <input name="email" type="email" required />
+        </div>
+        <div>
+          <label>Phone</label>
+          <input name="phone" type="tel" maxLength={32} />
+        </div>
+        <div>
+          <label>Role *</label>
+          <select name="role" value={role} onChange={(event) => changeRole(event.target.value)}>
+            {Object.keys(defaultPages).map((value) => (
+              <option key={value} value={value}>{value.replaceAll("_", " ")}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <h4 style={{ margin: "16px 0 4px" }}>Pages this user can open</h4>
+      <p className="em" style={{ padding: "0 0 8px", fontSize: 13 }}>
+        Ticked pages appear in their sidebar. Role defaults are pre-ticked; change them freely.
+      </p>
+      <div className="pks">
         {availablePages.map(([key, label]) => (
-          <label className="workspace-check-row" key={key}>
+          <label className="pk" key={key}>
             <input
               type="checkbox"
               name="pageKeys"
@@ -1256,57 +1861,98 @@ function InviteStaffForm() {
                   : current.filter((page) => page !== key),
               )}
             />
-            {label}
+            <span className="bx">✓</span>
+            <span>{label}</span>
           </label>
         ))}
-      </fieldset>
-      <ActionMessage state={state} />
-      <button className="workspace-primary-button patient-form-full" type="submit" disabled={pending}>
-        {pending ? "Sending invitation…" : "Send invitation"}
-      </button>
+      </div>
+
+      <div className="mf">
+        <button type="button" className="btn g" onClick={onClose}>Cancel</button>
+        <button className="btn" type="submit" disabled={pending}>
+          {pending ? "Sending invitation…" : "Create user"}
+        </button>
+      </div>
     </form>
   );
 }
 
-function StaffAccessForm({ member }: { member: StaffRow }) {
+function StaffAccessForm({ member, onClose }: { member: StaffRow; onClose: () => void }) {
   const [state, action, pending] = useActionState(updateStaffAccess, emptyAdmin);
   const [activeState, activeAction, activePending] = useActionState(setStaffActive, emptyAdmin);
   const [role, setRole] = useState(member.role);
-  const rolePages = defaultPages[member.role] ?? defaultPages.receptionist;
+  const initialPages = member.page_keys.length > 0 ? member.page_keys : (defaultPages[member.role] ?? defaultPages.receptionist);
+  const [selectedPages, setSelectedPages] = useState<string[]>(initialPages);
+
   return (
-    <article className="workspace-record-card">
-      <strong>{member.full_name || "Invited staff"}</strong>
-      <small>{member.role.replaceAll("_", " ")} · {member.active ? "Active" : "Inactive"}{member.phone ? ` · ${member.phone}` : ""}</small>
-      <form action={action} className="patient-form">
+    <div>
+      <form action={action}>
+        <ActionMessage state={state} />
         <input type="hidden" name="userId" value={member.user_id} />
-        <label>Role
-          <select name="role" value={role} onChange={(event) => setRole(event.target.value)}>
-            {Object.keys(defaultPages).map((value) => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}
-          </select>
-        </label>
-        <fieldset className="workspace-choice-list patient-form-full">
-          <legend>Page access</legend>
+        <div className="fg">
+          <div>
+            <label>Name</label>
+            <input value={member.full_name || "Invited staff"} disabled />
+          </div>
+          <div>
+            <label>Role *</label>
+            <select
+              name="role"
+              value={role}
+              onChange={(event) => {
+                const nextRole = event.target.value;
+                setRole(nextRole);
+                setSelectedPages(defaultPages[nextRole] ?? []);
+              }}
+            >
+              {Object.keys(defaultPages).map((value) => (
+                <option key={value} value={value}>{value.replaceAll("_", " ")}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <h4 style={{ margin: "16px 0 4px" }}>Pages this user can open</h4>
+        <div className="pks" style={{ marginTop: 8 }}>
           {availablePages.map(([key, label]) => (
-            <label className="workspace-check-row" key={key}>
-              <input type="checkbox" name="pageKeys" value={key} defaultChecked={member.page_keys.includes(key) || (member.page_keys.length === 0 && rolePages.includes(key))} />
-              {label}
+            <label className="pk" key={key}>
+              <input
+                type="checkbox"
+                name="pageKeys"
+                value={key}
+                checked={selectedPages.includes(key)}
+                onChange={(event) => setSelectedPages((current) =>
+                  event.target.checked
+                    ? [...current, key]
+                    : current.filter((p) => p !== key),
+                )}
+              />
+              <span className="bx">✓</span>
+              <span>{label}</span>
             </label>
           ))}
-        </fieldset>
-        <button className="workspace-secondary-button patient-form-full" type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save access"}
-        </button>
-        <ActionMessage state={state} />
+        </div>
+
+        <div className="mf">
+          <button type="button" className="btn g" onClick={onClose}>Cancel</button>
+          <button className="btn" type="submit" disabled={pending}>
+            {pending ? "Saving…" : "Save changes"}
+          </button>
+        </div>
       </form>
-      <form action={activeAction} className="workspace-inline-form">
+
+      <form action={activeAction} style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--line)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <input type="hidden" name="userId" value={member.user_id} />
         <input type="hidden" name="active" value={String(!member.active)} />
-        <button className="workspace-secondary-button" type="submit" disabled={activePending}>
-          {activePending ? "Updating…" : member.active ? "Deactivate" : "Activate"}
+        <span style={{ fontSize: 13, color: "var(--mut)" }}>
+          Account is currently {member.active ? "active" : "inactive"}
+        </span>
+        <button className="btn d s" type="submit" disabled={activePending}>
+          {activePending ? "Updating…" : member.active ? "Deactivate user" : "Activate user"}
         </button>
         <ActionMessage state={activeState} />
       </form>
-    </article>
+    </div>
   );
 }
 
@@ -1323,29 +1969,69 @@ export function SettingsForm({
     timezone: string;
     receipt_format: string;
     receipt_footer: string;
+    logo_path?: string | null;
   };
 }) {
   const [state, action, pending] = useActionState(saveLabSettings, emptyAdmin);
+  const [logoPreview, setLogoPreview] = useState<string>(values.logo_path || "");
+
   return (
-    <section className="workspace-card">
-      <form action={action} className="patient-form">
+    <section className="card">
+      <h3>Lab profile</h3>
+      <div style={{ display: "flex", gap: 16, alignItems: "center", marginBottom: 14 }}>
+        <img
+          className="lg0"
+          style={{ width: 72, height: 72, border: "1px solid var(--line)" }}
+          src={logoPreview || "/favicon.ico"}
+          alt="Lab logo"
+        />
+        <div>
+          <label htmlFor="lgf">Lab logo (PNG or JPG)</label>
+          <input
+            id="lgf"
+            type="file"
+            accept="image/*"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const reader = new FileReader();
+              reader.onload = () => {
+                if (typeof reader.result === "string") setLogoPreview(reader.result);
+              };
+              reader.readAsDataURL(file);
+            }}
+          />
+          {logoPreview && (
+            <button type="button" className="btn g s" style={{ marginTop: 6 }} onClick={() => setLogoPreview("")}>
+              Remove logo
+            </button>
+          )}
+        </div>
+      </div>
+      <form action={action}>
         <ActionMessage state={state} />
-        <label>Laboratory name<input name="name" defaultValue={values.name} required /></label>
-        <label>City<input name="city" defaultValue={values.city} /></label>
-        <label>Phone<input name="phone" defaultValue={values.phone} /></label>
-        <label>Email<input name="email" type="email" defaultValue={values.email} /></label>
-        <label className="patient-form-full">Address<input name="address" defaultValue={values.address} /></label>
-        <label>Currency<input name="currency" defaultValue={values.currency} minLength={3} maxLength={3} required /></label>
-        <label>Timezone<input name="timezone" defaultValue={values.timezone} required /></label>
-        <label>Receipt format
-          <select name="receiptFormat" defaultValue={values.receipt_format}>
-            <option value="thermal_80mm">Thermal 80mm</option><option value="a4_lab_memo">A4 lab memo</option>
-          </select>
-        </label>
-        <label className="patient-form-full">Receipt footer<textarea name="receiptFooter" maxLength={500} defaultValue={values.receipt_footer} /></label>
-        <button className="workspace-primary-button patient-form-full" type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save settings"}
-        </button>
+        <div className="fg">
+          <div><label>Lab name</label><input name="name" defaultValue={values.name} required /></div>
+          <div><label>City</label><input name="city" defaultValue={values.city} /></div>
+          <div><label>Phone</label><input name="phone" defaultValue={values.phone} /></div>
+          <div><label>Email</label><input name="email" type="email" defaultValue={values.email} /></div>
+          <div><label>Currency</label><input name="currency" defaultValue={values.currency} minLength={3} maxLength={3} required /></div>
+          <div><label>Timezone</label><input name="timezone" defaultValue={values.timezone} required /></div>
+          <div>
+            <label>Receipt format</label>
+            <select name="receiptFormat" defaultValue={values.receipt_format}>
+              <option value="thermal_80mm">Thermal 80mm</option>
+              <option value="a4_lab_memo">A4 lab memo</option>
+            </select>
+          </div>
+          <div className="full"><label>Address</label><input name="address" defaultValue={values.address} /></div>
+          <div className="full"><label>Receipt footer</label><input name="receiptFooter" maxLength={500} defaultValue={values.receipt_footer} /></div>
+        </div>
+        <div className="mf">
+          <button className="btn" type="submit" disabled={pending}>
+            {pending ? "Saving…" : "Save settings"}
+          </button>
+        </div>
       </form>
     </section>
   );
@@ -1402,22 +2088,48 @@ export function PrintRequests({
   canReview: boolean;
 }) {
   return (
-    <section className="workspace-card">
-      <div className="workspace-record-list">
-        {requests.length === 0 && <p className="patient-empty">No print requests found.</p>}
-        {requests.map((request) => (
-          <article className="workspace-record-card" key={request.id}>
-            <div className="workspace-record-row">
-              <span><strong>{request.invoice_number}</strong><small>Requested {new Date(request.created_at).toLocaleString()}</small></span>
-              <strong>{request.status}</strong>
-            </div>
-            {request.decision_reason && <p>{request.decision_reason}</p>}
-            {canReview && request.status === "pending" && (
-              <PrintDecisionForm requestId={request.id} />
-            )}
-          </article>
-        ))}
-      </div>
+    <section className="card">
+      <h3>{canReview ? "Print request queue" : "My print requests"}</h3>
+      {requests.length === 0 ? (
+        <div className="em">
+          {canReview
+            ? "No print requests waiting."
+            : "You have not asked for any reprints. Request one from Invoice History."}
+        </div>
+      ) : (
+        <div className="w">
+          <table className="proto-table">
+            <thead>
+              <tr>
+                <th>Invoice</th>
+                <th>Requested</th>
+                <th>Status</th>
+                <th>Notes</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {requests.map((request) => (
+                <tr key={request.id}>
+                  <td><b>{request.invoice_number}</b></td>
+                  <td>{new Date(request.created_at).toLocaleString()}</td>
+                  <td>
+                    <span className={`bd ${request.status === "rejected" ? "b" : request.status === "approved" ? "" : "w"}`} style={{ textTransform: "capitalize" }}>
+                      {request.status}
+                    </span>
+                  </td>
+                  <td>{request.decision_reason || "–"}</td>
+                  <td>
+                    {canReview && request.status === "pending" && (
+                      <PrintDecisionForm requestId={request.id} />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }
@@ -1425,14 +2137,14 @@ export function PrintRequests({
 function PrintDecisionForm({ requestId }: { requestId: string }) {
   const [state, action, pending] = useActionState(reviewPrintRequest, emptyAdmin);
   return (
-    <form action={action} className="workspace-inline-form">
+    <form action={action} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
       <input type="hidden" name="requestId" value={requestId} />
-      <select name="decision" defaultValue="approved">
-        <option value="approved">Approve</option><option value="rejected">Reject</option>
-      </select>
-      <input name="reason" maxLength={240} placeholder="Reason if rejecting" />
-      <button className="workspace-secondary-button" type="submit" disabled={pending}>
-        {pending ? "Saving…" : "Save decision"}
+      <input name="reason" maxLength={240} placeholder="Reason if rejecting" style={{ width: 150 }} />
+      <button className="btn s" name="decision" value="approved" type="submit" disabled={pending}>
+        Approve
+      </button>
+      <button className="btn s d" name="decision" value="rejected" type="submit" disabled={pending}>
+        Reject
       </button>
       <ActionMessage state={state} />
     </form>
@@ -1441,16 +2153,34 @@ function PrintDecisionForm({ requestId }: { requestId: string }) {
 
 export function TrashBin({ items }: { items: TrashRow[] }) {
   return (
-    <section className="workspace-card">
-      <div className="workspace-record-list">
-        {items.length === 0 && <p className="patient-empty">The trash bin is empty.</p>}
-        {items.map((item) => (
-          <article className="workspace-record-row" key={`${item.item_kind}:${item.item_id}`}>
-            <span><strong>{item.item_name}</strong><small>{item.item_kind} · archived {new Date(item.archived_at).toLocaleDateString()}</small></span>
-            <RestoreForm id={item.item_id} kind={item.item_kind} />
-          </article>
-        ))}
-      </div>
+    <section className="card">
+      <h3>Trash Bin</h3>
+      {items.length === 0 ? (
+        <div className="em">Trash is empty. Deleted tests, users and stock items land here.</div>
+      ) : (
+        <div className="w">
+          <table className="proto-table">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Item</th>
+                <th>Archived</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={`${item.item_kind}:${item.item_id}`}>
+                  <td style={{ textTransform: "capitalize" }}>{item.item_kind}</td>
+                  <td><b>{item.item_name}</b></td>
+                  <td>{new Date(item.archived_at).toLocaleDateString()}</td>
+                  <td><RestoreForm id={item.item_id} kind={item.item_kind} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }
@@ -1460,7 +2190,7 @@ function RestoreForm({ id, kind }: { id: string; kind: string }) {
   return (
     <form action={action}>
       <input type="hidden" name="id" value={id} /><input type="hidden" name="kind" value={kind} />
-      <button className="workspace-secondary-button" type="submit" disabled={pending}>Restore</button>
+      <button className="btn s" type="submit" disabled={pending}>Restore</button>
       <ActionMessage state={state} />
     </form>
   );

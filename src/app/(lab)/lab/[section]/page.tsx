@@ -262,8 +262,18 @@ export default async function WorkspaceSectionPage({
     return (
       <div className="workspace-page">
         <PageHeading section={moduleKey} />
-        <section className="workspace-card">
-          <h2>Safe setup checklist</h2>
+        <section className="card">
+          <h3>Help and support</h3>
+          <p>
+            Billing creates samples; technicians enter results; the pathologist verifies and publishes;
+            patients see only published reports.
+          </p>
+          <p>
+            Printing uses your browser’s print dialog. Do not enter real patient information in this demo.
+          </p>
+        </section>
+        <section className="card">
+          <h3>Safe setup checklist</h3>
           <ul className="workspace-help-list">
             <li>Apply the numbered SQL migrations in <code>docs/DATABASE.md</code> to a test project first.</li>
             <li>Use fictional patients and results while validating workflows.</li>
@@ -277,28 +287,59 @@ export default async function WorkspaceSectionPage({
   }
 
   if (moduleKey === "test-billing") {
-    const [{ data: patients, error: patientsError }, { data: tests, error: testsError }, { data: labSettings, error: settingsError }] =
-      await Promise.all([
-        supabase.from("patients").select("id, patient_code, full_name")
-          .eq("lab_id", membership.labId).is("deleted_at", null).order("full_name").limit(500),
-        supabase.from("services").select("id, code, name, price")
-          .eq("lab_id", membership.labId).eq("active", true).is("deleted_at", null).order("name").limit(500),
-        supabase.from("lab_settings").select("currency").eq("lab_id", membership.labId).maybeSingle(),
-      ]);
-    const error = patientsError ?? testsError ?? settingsError;
+    const [
+      { data: patients, error: patientsError },
+      { data: tests, error: testsError },
+      { data: categories, error: categoriesError },
+      { data: doctors, error: doctorsError },
+      { data: labSettings, error: settingsError },
+      { data: labRow, error: labError },
+    ] = await Promise.all([
+      supabase.from("patients").select("id, patient_code, full_name")
+        .eq("lab_id", membership.labId).is("deleted_at", null).order("full_name").limit(500),
+      supabase.from("services").select("id, category_id, code, name, price, service_type, turnaround_minutes")
+        .eq("lab_id", membership.labId).eq("active", true).is("deleted_at", null).order("name").limit(500),
+      supabase.from("service_categories").select("id, name")
+        .eq("lab_id", membership.labId).is("deleted_at", null).order("sort_order"),
+      supabase.from("referring_doctors").select("id, full_name")
+        .eq("lab_id", membership.labId).is("deleted_at", null).order("full_name").limit(200),
+      supabase.from("lab_settings").select("currency").eq("lab_id", membership.labId).maybeSingle(),
+      supabase.from("labs").select("name, address, phone, receipt_format, receipt_footer")
+        .eq("id", membership.labId).maybeSingle(),
+    ]);
+    const error = patientsError ?? testsError ?? categoriesError ?? doctorsError ?? settingsError ?? labError;
     if (error) return setupNotice(error);
+    const catNames = new Map((categories ?? []).map((c) => [c.id, c.name]));
     const patientOptions: PatientChoice[] = (patients ?? []).map((patient) => ({
       id: patient.id,
       label: `${patient.patient_code} · ${patient.full_name}`,
+    }));
+    const testChoices: TestChoice[] = (tests ?? []).map((t) => ({
+      id: t.id,
+      code: t.code,
+      name: t.name,
+      price: Number(t.price),
+      category: t.category_id ? catNames.get(t.category_id) ?? "Lab" : "Lab",
+      sampleType: t.service_type || "Blood",
+      tatHours: t.turnaround_minutes ? Math.max(1, Math.round(t.turnaround_minutes / 60)) : 4,
     }));
     return (
       <div className="workspace-page">
         <PageHeading section={moduleKey} />
         <InvoiceBuilder
           patients={patientOptions}
-          tests={(tests ?? []) as TestChoice[]}
+          tests={testChoices}
+          categories={(categories ?? []).map((c) => c.name)}
+          doctors={(doctors ?? []) as { id: string; full_name: string }[]}
+          labMeta={{
+            labName: labRow?.name ?? "LabCore",
+            address: labRow?.address ?? "",
+            phone: labRow?.phone ?? "",
+            currency: labSettings?.currency ?? "PKR",
+            receiptFormat: labRow?.receipt_format ?? "thermal_80mm",
+            receiptFooter: labRow?.receipt_footer ?? "",
+          }}
         />
-        {labSettings?.currency && <p className="workspace-page-description">Currency: {labSettings.currency}</p>}
       </div>
     );
   }

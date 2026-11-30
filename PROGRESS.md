@@ -9,12 +9,12 @@
 | Phase 2 | Login Page (Hero, Animations, Demo Accounts) | DONE |
 | Phase 3 | Dashboard (Stats, Quick Actions, Charts, Pipeline, Stock Alerts) | DONE |
 | Phase 4 | Shared List Pattern & Master-Data Pages (Tests, Depts, Doctors, Stock, Expenses) | DONE |
-| Phase 5 | Test Billing (Catalog Grid, Sticky Cart, Atomic RPC, Receipts) | IN_PROGRESS |
-| Phase 6 | Patients, Samples & Reports (Split-pane, Kanban, Report Verification) | PENDING |
-| Phase 7 | Remaining Pages (Invoices, Print Requests, Analytics, Settings, Trash, Help, Demo) | PENDING |
-| Phase 8 | Permissions UI (Create Lab & Manage Users Page Pickers) | PENDING |
-| Phase 9 | Motion, Responsive (390px), Accessibility & Prototype Parity Polish | PENDING |
-| Phase 10 | Logo Color Palette Theme Refinement | PENDING |
+| Phase 5 | Test Billing (Catalog Grid, Sticky Cart, Atomic RPC, Receipts) | DONE |
+| Phase 6 | Patients, Samples & Reports (Split-pane, Kanban, Report Verification) | DONE |
+| Phase 7 | Remaining Pages (Invoices, Print Requests, Analytics, Settings, Trash, Help) | DONE |
+| Phase 8 | Permissions UI (Create Lab & Manage Users Page Pickers) | DONE |
+| Phase 9 | Motion, Responsive (390px), Accessibility & Prototype Parity Polish | DONE |
+| Phase 10 | Build, Lint, Typecheck & Final Report | DONE |
 
 ---
 
@@ -22,27 +22,24 @@
 
 | Route / Feature | Status | File Path | Note |
 |---|---|---|---|
-| **Design Tokens & Fonts** | PARTIAL | `src/app/globals.css` | Inter font exists; missing full prototype CSS variables, body gradients, and zoom: 1.15 support |
-| **Workspace Shell (Sidebar)** | PARTIAL | `src/components/workspace/WorkspaceShell.tsx` | 208px/62px sidebar exists; needs emoji icons, label hiding, smooth transitions, prototype styling |
-| **Workspace Shell (Header)** | PARTIAL | `src/components/workspace/WorkspaceShell.tsx` | Translucent header exists; needs rotating arrow, date chip, pulsing bell badge, avatar menu with sliders |
-| **Login Page** | PARTIAL | `src/app/(public)/login/page.tsx` | Two-column layout exists; needs prototype animated hero (beakers, bubbles, molecule), demo role buttons |
-| **Dashboard** | PARTIAL | `src/app/(lab)/lab/page.tsx` | Patient count exists; needs 4-7 domain stat cards, quick tiles, collections chart, donut, pipeline, stock alert card |
-| **Tests Catalog** | PARTIAL | `src/app/(lab)/lab/tests/page.tsx`, `src/components/catalog/CatalogManager.tsx` | Catalog manager exists; needs modal-first CRUD, TAT tooltip, preparation/range fields, soft-delete |
-| **Departments** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx` | Handled via generic table; needs prototype modal CRUD, head of department |
-| **Referring Doctors** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx` | Generic table; needs modal CRUD (clinic, commission %, phone, specialty) |
-| **Reagent Stock** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx` | Table exists; needs Low/Out badges, modal CRUD, shared stock-alert integration |
-| **Expenses** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx` | Generic table; needs category dropdown, modal CRUD, receipt no, paid via |
-| **Test Billing** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Invoice form exists; needs 1fr 370px layout, test chips, TAT badges, sticky cart, atomic RPC, printable receipt |
-| **Patients** | PARTIAL | `src/app/(lab)/lab/patients/page.tsx`, `src/components/patients/PatientDirectory.tsx` | Split pane exists; needs balance receive payment, invoice history, report list, Add Patient modal |
-| **Samples Queue** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Card list exists; needs 3-column Kanban (Collected, Processing, Done) with status forward buttons |
-| **Reports** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Result entry exists; needs verification modal/action, publish flow, tokenized public view |
-| **Invoice History** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Invoice list exists; needs receipt view modal/print, reprint request trigger |
-| **Print Requests / My Print Requests** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Cards exist; needs prototype table queue, approve/reject buttons |
-| **Analytics** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Basic metrics exist; needs revenue-by-department bars, profit RPC handling |
-| **Settings** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Form exists; needs logo upload with live preview, receipt template selector, footer |
-| **Trash Bin** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Exists; needs restore actions matching prototype format |
-| **Help & Support** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx`, `src/app/(platform)/platform/help/page.tsx` | Exists; needs prototype copy and role tips |
-| **Developer / Labs Console** | PARTIAL | `src/app/(platform)/platform/page.tsx` | Labs list exists; needs Create New Lab modal with boxed page-grant checkboxes |
-| **Manage Users** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | User list exists; needs Add User modal with role defaults & boxed page picker |
-| **Role Demo Page** | MISSING | `src/app/(lab)/lab/[section]/page.tsx` | Demo role launcher missing from workspace |
-| **Motion & Polish** | PARTIAL | `src/app/globals.css` | Some animations exist; needs full prototype keyframes (up, pop, flo, wob, bub, ring, rip), 390px mobile tuning |
+| **Design Tokens & Fonts** | DONE | `src/app/globals.css`, `src/app/layout.tsx` | Prototype CSS tokens, Inter 400-700, dark theme, `html.lg` zoom 1.15, responsive breakpoints |
+| **Workspace Shell (Sidebar & Header)** | DONE | `src/components/workspace/WorkspaceShell.tsx` | Emoji icons, 208px/62px collapsible sidebar, rotating arrow, date chip, pulsing bell, account sliders |
+| **Login Page** | DONE | `src/app/(public)/login/page.tsx` | Two-column layout, animated lab hero SVG, demo account buttons |
+| **Dashboard** | DONE | `src/app/(lab)/lab/page.tsx`, `src/components/dashboard/DashboardView.tsx` | Stat cards, quick actions, 7-day bar chart, donut, pipeline, stock alerts |
+| **Tests Catalog** | DONE | `src/app/(lab)/lab/tests/page.tsx`, `src/components/catalog/CatalogManager.tsx` | Modal-first CRUD with search, TAT tooltip, soft-delete |
+| **Departments** | DONE | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Modal-first CRUD for `service_categories` |
+| **Referring Doctors** | DONE | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Modal-first CRUD |
+| **Reagent Stock** | DONE | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Modal-first CRUD, Out/Low badges, stock movement table |
+| **Expenses** | DONE | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Modal-first CRUD with category & paid-via selects |
+| **Test Billing** | DONE | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | `.bl` 1fr 370px layout, department `.chips`, `.tg`/`.tc` test cards, sticky `.cart`, inline new patient, `.ov/.pap` receipt modal |
+| **Patients** | DONE | `src/app/(lab)/lab/patients/page.tsx`, `src/components/patients/PatientDirectory.tsx` | `.sp2` split pane, `.pc`/`.av`/`.kv`, balance & receive payment, invoices table, Add Patient modal |
+| **Samples Queue** | DONE | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | 3-column `.kb`/`.kc`/`.k` Kanban (Collected, Processing, Done) |
+| **Reports** | DONE | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Prototype table, inline result entry, review/publish actions, View report `.ov/.pap` modal |
+| **Invoice History** | DONE | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Prototype table, View receipt `.ov/.pap` modal, Print PDF, reprint request |
+| **Print Requests / My Print Requests** | DONE | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Prototype table queue with Approve / Reject buttons |
+| **Analytics** | DONE | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | `.stats` cards + department revenue `.bar` support |
+| **Settings** | DONE | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Lab profile with logo upload preview, `.fg` grid, retention policy |
+| **Trash Bin** | DONE | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Prototype table with Restore buttons |
+| **Help & Support** | DONE | `src/app/(lab)/lab/[section]/page.tsx` | Prototype copy + setup checklist |
+| **Manage Users** | DONE | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Search + Add User modal + Edit User modal with `.pks` boxed page-grant checkboxes |
+| **Developer / Labs Console** | DONE | `src/app/(platform)/platform/page.tsx`, `src/components/platform/CreateLabForm.tsx` | Developer warning banner, Labs table, Create New Lab modal with `.pks` boxed page picker |
