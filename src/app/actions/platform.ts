@@ -438,45 +438,69 @@ export async function signInAsDemoAccount(email: string): Promise<{ error: strin
   const { data: sessionData } = await supabase.auth.getSession();
   const superadminRefreshToken = sessionData?.session?.refresh_token ?? null;
 
-  let credentialsRaw: string;
-  try {
-    const filePath = path.join(process.cwd(), "parity", "accounts.local.json");
-    credentialsRaw = await readFile(filePath, "utf8");
-  } catch {
-    return {
-      error:
-        "Local demo credentials file (parity/accounts.local.json) was not found. Run parity/seed-accounts.mjs against local Supabase first.",
-    };
-  }
+  const adminClient = getServiceAdminClient();
+  let signedIn = false;
 
-  let matchedPassword: string | null = null;
-  try {
-    const parsed = JSON.parse(credentialsRaw) as {
-      accounts?: Array<{ email?: string; password?: string }>;
-    };
-    const found = parsed.accounts?.find(
-      (a) => typeof a.email === "string" && a.email.toLowerCase() === normalizedEmail,
-    );
-    if (found && typeof found.password === "string" && found.password.length > 0) {
-      matchedPassword = found.password;
+  if (adminClient) {
+    const { data: linkData, error: linkErr } = await adminClient.auth.admin.generateLink({
+      type: "magiclink",
+      email: normalizedEmail,
+    });
+    const tokenHash = linkData?.properties?.hashed_token;
+    if (!linkErr && tokenHash) {
+      const { error: otpErr } = await supabase.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: "magiclink",
+      });
+      if (otpErr) {
+        return { error: `Could not sign in as ${normalizedEmail}: ${otpErr.message}` };
+      }
+      signedIn = true;
+    } else if (linkErr && !linkErr.message.toLowerCase().includes("not found")) {
+      return { error: `Could not sign in as ${normalizedEmail}: ${linkErr.message}` };
     }
-  } catch {
-    return { error: "Could not read local demo credentials file." };
   }
 
-  if (!matchedPassword) {
-    return { error: `No local password found for ${normalizedEmail}.` };
-  }
+  if (!signedIn) {
+    let credentialsRaw: string;
+    try {
+      const filePath = path.join(process.cwd(), "parity", "accounts.local.json");
+      credentialsRaw = await readFile(filePath, "utf8");
+    } catch {
+      return {
+        error: `Account ${normalizedEmail} was not found in the active Supabase project, and parity/accounts.local.json is missing.`,
+      };
+    }
 
-  const { error: signInErr } = await supabase.auth.signInWithPassword({
-    email: normalizedEmail,
-    password: matchedPassword,
-  });
+    let matchedPassword: string | null = null;
+    try {
+      const parsed = JSON.parse(credentialsRaw) as {
+        accounts?: Array<{ email?: string; password?: string }>;
+      };
+      const found = parsed.accounts?.find(
+        (a) => typeof a.email === "string" && a.email.toLowerCase() === normalizedEmail,
+      );
+      if (found && typeof found.password === "string" && found.password.length > 0) {
+        matchedPassword = found.password;
+      }
+    } catch {
+      return { error: "Could not read local demo credentials file." };
+    }
 
-  if (signInErr) {
-    return {
-      error: `Could not sign in as ${normalizedEmail}: ${signInErr.message}. Ensure your active Supabase project has the seeded demo accounts.`,
-    };
+    if (!matchedPassword) {
+      return { error: `Account ${normalizedEmail} was not found in the active Supabase project.` };
+    }
+
+    const { error: signInErr } = await supabase.auth.signInWithPassword({
+      email: normalizedEmail,
+      password: matchedPassword,
+    });
+
+    if (signInErr) {
+      return {
+        error: `Could not sign in as ${normalizedEmail}: ${signInErr.message}. Ensure this demo account exists in your active Supabase project.`,
+      };
+    }
   }
 
   const cookieStore = await cookies();

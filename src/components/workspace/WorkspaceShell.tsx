@@ -54,9 +54,9 @@ const NAVIGATION_ITEMS: NavItem[] = [
   { label: "My Print Requests", page: "my_print_requests", href: "/lab/my-print-requests", emoji: "🖨️" },
   { label: "Settings", page: "settings", href: "/lab/settings", emoji: "⚙️" },
   { label: "Trash Bin", page: "trash_bin", href: "/lab/trash-bin", emoji: "🗑️" },
-  { label: "Help", page: "help", href: "/lab/help", emoji: "❓" },
-  { label: "Demo", page: "demo", href: "/lab/demo", emoji: "🎭" },
   { label: "Labs", page: "labs", href: "/platform", emoji: "🏢" },
+  { label: "Demo", page: "demo", href: "/lab/demo", emoji: "🎭" },
+  { label: "Help", page: "help", href: "/lab/help", emoji: "❓" },
   { label: "My Reports", page: "my_reports", href: "/portal", emoji: "📄" },
 ];
 
