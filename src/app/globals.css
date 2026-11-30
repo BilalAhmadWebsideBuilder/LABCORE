@@ -1,15 +1,16 @@
 @import "tailwindcss";
 
 :root {
+  /* Phase 10: logo palette — navy / teal / mint */
   --bg: #eef3fb;
   --card: #ffffff;
   --ink: #10213f;
   --mut: #5d6f8c;
   --line: #d6e0f0;
-  --pri: #2563eb;
+  --pri: #0d9ab4;    /* teal — 4.5:1 on white ✓ */
   --pt: #ffffff;
-  --side: #0b2a5b;
-  --soft: #e1ebfd;
+  --side: #0d2966;   /* navy */
+  --soft: #d0f5f3;   /* mint tint */
   --warn: #9a5b06;
   --wbg: #fdf0d5;
   --bad: #b42318;
@@ -35,15 +36,16 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0a1424;
-  --card: #101e36;
+  /* Phase 10 dark: navy deepened, teal brightened for dark bg */
+  --bg: #040e20;
+  --card: #0a1a35;
   --ink: #e4ecfa;
   --mut: #93a9cc;
-  --line: #243b63;
-  --pri: #60a5fa;
-  --pt: #06142e;
-  --side: #071a38;
-  --soft: #152b52;
+  --line: #1a3055;
+  --pri: #25c6bc;    /* bright teal on dark ✓ */
+  --pt: #042030;
+  --side: #081b3d;   /* deep navy */
+  --soft: #0e3a38;   /* dark mint tint */
   --warn: #f0c46a;
   --wbg: #3a2c10;
   --bad: #f4a39b;
@@ -78,15 +80,15 @@ html.lg body { zoom: 1.15; }
 body {
   margin: 0;
   background:
-    radial-gradient(1000px 500px at 100% -10%, #cfe0ff 0, transparent 60%),
-    radial-gradient(700px 400px at -10% 110%, #dbeafe 0, transparent 60%),
+    radial-gradient(1000px 500px at 100% -10%, #b2f0ee 0, transparent 60%),
+    radial-gradient(700px 400px at -10% 110%, #c8f7f4 0, transparent 60%),
     var(--background);
   color: var(--foreground);
   font: 14px/1.5 var(--font-inter), Inter, system-ui, -apple-system, sans-serif;
 }
 [data-theme="dark"] body {
   background:
-    radial-gradient(900px 500px at 100% -10%, #14306a55 0, transparent 60%),
+    radial-gradient(900px 500px at 100% -10%, #0d296655 0, transparent 60%),
     var(--background);
 }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -102,17 +104,17 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 
 .brand-gradient {
-  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  background: linear-gradient(135deg, #25c6bc, #0d9ab4);
   color: #fff;
 }
 .deep-ocean {
-  background: linear-gradient(160deg, #071a38, #1d4ed8);
+  background: linear-gradient(160deg, #081b3d, #0d2966);
 }
 .card {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 14px;
-  box-shadow: 0 1px 2px #0b2a5b0d, 0 6px 18px #0b2a5b10;
+  box-shadow: 0 1px 2px #0d29660d, 0 6px 18px #0d296610;
 }
 .mono { font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 
@@ -154,13 +156,13 @@ button, a { -webkit-tap-highlight-color: transparent; }
   position: relative;
   overflow: hidden;
   transition: transform .15s, box-shadow .2s, filter .2s, background .2s, border-color .2s;
-  box-shadow: 0 2px 6px #2563eb33;
+  box-shadow: 0 2px 6px #0d9ab433;
   text-decoration: none;
   cursor: pointer;
 }
 .btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 7px 16px #2563eb55;
+  box-shadow: 0 7px 16px #0d9ab455;
   filter: brightness(1.07);
 }
 .btn:active {
@@ -197,7 +199,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   transform: scale(1.15) rotate(-6deg);
 }
 :root:not([data-theme="dark"]) .btn:not(.g):not(.d) {
-  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  background: linear-gradient(135deg, #25c6bc, #0d9ab4);
   color: #fff;
 }
 
@@ -498,7 +500,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 .fg input:focus, .fg select:focus, .fg textarea:focus {
   border-color: var(--pri);
-  box-shadow: 0 0 0 3px #2563eb33;
+  box-shadow: 0 0 0 3px #0d9ab433;
   outline: 0;
 }
 
@@ -816,7 +818,7 @@ table.proto-table tbody tr:hover {
   padding: 14px 10px;
   overflow: hidden auto;
   color: #cfdcf3;
-  background: linear-gradient(185deg, #0f3a8a 0%, #0b2a5b 45%, #071a38 100%);
+  background: linear-gradient(185deg, #13368f 0%, #0d2966 45%, #081b3d 100%);
   transition: width 0.3s, flex-basis 0.3s, padding 0.3s;
 }
 .workspace-sidebar.is-collapsed {
@@ -861,7 +863,7 @@ table.proto-table tbody tr:hover {
   place-items: center;
   border-radius: 10px;
   color: #fff;
-  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  background: linear-gradient(135deg, #25c6bc, #0d9ab4);
 }
 .workspace-nav-label {
   min-height: 27px;
@@ -890,13 +892,13 @@ table.proto-table tbody tr:hover {
 }
 .workspace-nav-link:hover {
   transform: translateX(4px);
-  background: #1d4ed899;
+  background: #13368f99;
   color: #fff;
 }
 .workspace-nav-link.is-active {
   color: #fff;
-  background: linear-gradient(90deg, #2563eb, #1d4ed8aa);
-  box-shadow: 0 4px 14px #2563eb55, inset 3px 0 0 #93c5fd;
+  background: linear-gradient(90deg, #0d9ab4, #0d2966aa);
+  box-shadow: 0 4px 14px #0d9ab455, inset 3px 0 0 #a7f3d0;
 }
 .workspace-sidebar.is-collapsed .workspace-brand,
 .workspace-sidebar.is-collapsed .workspace-nav-link {

@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "npm run test:integration",
-    "test:integration": "npx supabase test db"
+    "test:integration": "npx supabase test db",
+    "seed:dev-superadmin": "node scripts/seed-dev-superadmin.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.8",

@@ -1,0 +1,290 @@
+{
+  "features": [
+    {
+      "feature": "Brand/logo identity",
+      "status": "DIFFERENT",
+      "prototype": "Prototype uses a blue flask mark and blue LabCore wordmark.",
+      "application": "Application uses the existing teal pulse-circle LabCore mark.",
+      "evidence": "docs/labcore versio v3.html:223, 327-328; src/components/brand/Logo.tsx"
+    },
+    {
+      "feature": "Login column proportions",
+      "status": "MATCH",
+      "prototype": "Equal 1fr / 1fr columns.",
+      "application": "Equal 1fr / 1fr columns at large breakpoints.",
+      "evidence": "docs/labcore versio v3.html:22; src/app/(public)/login/page.tsx:27"
+    },
+    {
+      "feature": "Login hero illustration and background",
+      "status": "DIFFERENT",
+      "prototype": "Animated blue gradient with floating bubbles and lab illustration.",
+      "application": "Dark teal hero with animated logo and outlined circles.",
+      "evidence": "docs/labcore versio v3.html:72-80; src/app/(public)/login/page.tsx:25-34"
+    },
+    {
+      "feature": "Login feature chips",
+      "status": "DIFFERENT",
+      "prototype": "Four compact feature chips.",
+      "application": "Four larger icon-led feature cards.",
+      "evidence": "docs/labcore versio v3.html:31-35; src/app/(public)/login/page.tsx:37-50"
+    },
+    {
+      "feature": "Demo-role login buttons",
+      "status": "MISSING",
+      "prototype": "Demo roles are selectable from login.",
+      "application": "No demo-role buttons are rendered.",
+      "evidence": "docs/labcore versio v3.html:300-307; src/app/(public)/login/page.tsx"
+    },
+    {
+      "feature": "Sidebar expanded/collapsed widths",
+      "status": "MATCH",
+      "prototype": "208px expanded and 62px collapsed on desktop.",
+      "application": "208px expanded and 62px collapsed on desktop.",
+      "evidence": "docs/labcore versio v3.html:30, 86, 140; src/app/globals.css:92-112, 1093-1104"
+    },
+    {
+      "feature": "Sidebar navigation icon style",
+      "status": "DIFFERENT",
+      "prototype": "Emoji-led navigation icons.",
+      "application": "Lucide outline icons.",
+      "evidence": "docs/labcore versio v3.html:146-159; src/components/workspace/WorkspaceShell.tsx:132-155"
+    },
+    {
+      "feature": "Sidebar active item treatment",
+      "status": "MATCH",
+      "prototype": "Blue gradient active state with left accent.",
+      "application": "Blue gradient active state with left accent.",
+      "evidence": "docs/labcore versio v3.html:11-12; src/app/globals.css:210-240"
+    },
+    {
+      "feature": "Workspace header height",
+      "status": "MATCH",
+      "prototype": "60px fixed header.",
+      "application": "60px workspace header.",
+      "evidence": "docs/labcore versio v3.html:13; src/app/globals.css:240-270"
+    },
+    {
+      "feature": "Workspace header composition",
+      "status": "DIFFERENT",
+      "prototype": "Logo/lab identity, emoji page title, date chip, and account controls.",
+      "application": "Lab logo/name, lucide page title, date, and account controls.",
+      "evidence": "docs/labcore versio v3.html:85-93; src/components/workspace/WorkspaceShell.tsx:162-194"
+    },
+    {
+      "feature": "Notification bell badge",
+      "status": "DIFFERENT",
+      "prototype": "Pulsing red count badge.",
+      "application": "Numeric low-stock badge without the prototype pulse animation.",
+      "evidence": "docs/labcore versio v3.html:90-91; src/components/workspace/WorkspaceShell.tsx:197-224; src/app/globals.css:295-309"
+    },
+    {
+      "feature": "Stock-alert notification behavior",
+      "status": "DIFFERENT",
+      "prototype": "Bell opens a pulsing count and clickable alerts that navigate to their modules.",
+      "application": "Bell shows a numeric low-stock count and clickable reagent-stock alerts; the alert menu styling differs.",
+      "evidence": "docs/labcore versio v3.html:295-300; src/components/workspace/WorkspaceShell.tsx:197-231"
+    },
+    {
+      "feature": "Account avatar",
+      "status": "DIFFERENT",
+      "prototype": "Lab logo image.",
+      "application": "User initials.",
+      "evidence": "docs/labcore versio v3.html:85-88; src/components/workspace/WorkspaceShell.tsx:225-240"
+    },
+    {
+      "feature": "Theme/text-size control appearance",
+      "status": "DIFFERENT",
+      "prototype": "Compact emoji-labelled sliders.",
+      "application": "Text buttons/settings with CSS switch presentation.",
+      "evidence": "docs/labcore versio v3.html:93-99; src/components/workspace/WorkspaceShell.tsx:235-275"
+    },
+    {
+      "feature": "Dashboard stat-card count and content",
+      "status": "DIFFERENT",
+      "prototype": "Four to seven domain metrics, depending on role.",
+      "application": "Patient count and optional low-stock count.",
+      "evidence": "docs/labcore versio v3.html:272-275; src/app/(lab)/lab/page.tsx:120-133"
+    },
+    {
+      "feature": "Dashboard quick-action tiles",
+      "status": "MISSING",
+      "prototype": "Quick-action tile grid under the stats.",
+      "application": "No quick-action tile grid on the dashboard.",
+      "evidence": "docs/labcore versio v3.html:42; src/app/(lab)/lab/page.tsx:110-145"
+    },
+    {
+      "feature": "Dashboard charts and donut",
+      "status": "MISSING",
+      "prototype": "Collection bars, sample donut, and category legend.",
+      "application": "No chart/donut section on the dashboard.",
+      "evidence": "docs/labcore versio v3.html:98-103, 277-283; src/app/(lab)/lab/page.tsx:110-145"
+    },
+    {
+      "feature": "Dashboard sample pipeline",
+      "status": "MISSING",
+      "prototype": "Sample pipeline progress strip.",
+      "application": "No pipeline visualization on the dashboard.",
+      "evidence": "docs/labcore versio v3.html:101-103, 277-283; src/app/(lab)/lab/page.tsx:110-145"
+    },
+    {
+      "feature": "Dashboard low-stock card",
+      "status": "DIFFERENT",
+      "prototype": "Dedicated stock rows/card.",
+      "application": "Low-stock stat plus alerts inside the header bell.",
+      "evidence": "docs/labcore versio v3.html:280-283; src/app/(lab)/lab/page.tsx:128-133"
+    },
+    {
+      "feature": "Dashboard recent invoices",
+      "status": "MISSING",
+      "prototype": "Recent invoice table.",
+      "application": "No recent invoice list on the dashboard.",
+      "evidence": "docs/labcore versio v3.html:284; src/app/(lab)/lab/page.tsx:110-145"
+    },
+    {
+      "feature": "Test Billing layout",
+      "status": "DIFFERENT",
+      "prototype": "Searchable two-column test-card grid and sticky 370px cart.",
+      "application": "Invoice form with patient selector and checkbox test list.",
+      "evidence": "docs/labcore versio v3.html:106-108; src/components/workspace/WorkspaceModules.tsx:230-291"
+    },
+    {
+      "feature": "Patient directory split-pane geometry",
+      "status": "MATCH",
+      "prototype": "300px patient list beside a details pane; stacks below 900px.",
+      "application": "300px patient list beside a details pane; stacks below 900px.",
+      "evidence": "docs/labcore versio v3.html:110, 114; src/app/globals.css:780-790, 1090-1110"
+    },
+    {
+      "feature": "Patient billing/report detail",
+      "status": "MISSING",
+      "prototype": "Patient detail contains invoices, balances, visits, and reports.",
+      "application": "Selected detail shows demographics and directs users to other workspace modules.",
+      "evidence": "docs/labcore versio v3.html:265-271; src/components/patients/PatientDirectory.tsx:143-173"
+    },
+    {
+      "feature": "Sample work layout",
+      "status": "DIFFERENT",
+      "prototype": "Three-column kanban board.",
+      "application": "Record cards with inline status/assignment forms.",
+      "evidence": "docs/labcore versio v3.html:111-113; src/components/workspace/WorkspaceModules.tsx:668-710"
+    },
+    {
+      "feature": "Reports workflow presentation",
+      "status": "DIFFERENT",
+      "prototype": "Table-oriented report list and modal workflow.",
+      "application": "Cards with inline result, review, attachment, and publish forms.",
+      "evidence": "docs/labcore versio v3.html:198-202; src/components/workspace/WorkspaceModules.tsx:780-912"
+    },
+    {
+      "feature": "Invoice history and receipt presentation",
+      "status": "DIFFERENT",
+      "prototype": "Invoice table with receipt view and reprint action.",
+      "application": "Invoice record cards with print and payment actions.",
+      "evidence": "docs/labcore versio v3.html:203; src/components/workspace/WorkspaceModules.tsx:618-650"
+    },
+    {
+      "feature": "Print-request queue presentation",
+      "status": "DIFFERENT",
+      "prototype": "Request table with approve/reject actions.",
+      "application": "Card-style requests with inline decision form.",
+      "evidence": "docs/labcore versio v3.html:206; src/components/workspace/WorkspaceModules.tsx:1339-1378"
+    },
+    {
+      "feature": "Analytics chart presentation",
+      "status": "DIFFERENT",
+      "prototype": "Revenue bars and category visualizations.",
+      "application": "Summary stat cards.",
+      "evidence": "docs/labcore versio v3.html:207-211; src/components/workspace/WorkspaceModules.tsx:1127-1144"
+    },
+    {
+      "feature": "Settings logo upload/preview",
+      "status": "MISSING",
+      "prototype": "Logo upload and preview in lab settings.",
+      "application": "Settings form has no logo upload/preview control.",
+      "evidence": "docs/labcore versio v3.html:220-224; src/components/workspace/WorkspaceModules.tsx:1255-1295"
+    },
+    {
+      "feature": "Create Lab modal and page grants",
+      "status": "DIFFERENT",
+      "prototype": "Modal includes a page-grant picker.",
+      "application": "Inline form covers lab/admin metadata; no page-grant picker.",
+      "evidence": "docs/labcore versio v3.html:221-229; src/components/platform/CreateLabForm.tsx:8-97"
+    },
+    {
+      "feature": "Add User modal and role/page access",
+      "status": "DIFFERENT",
+      "prototype": "Modal combines role selection and page permissions.",
+      "application": "Inline invite/access forms; different layout and flow.",
+      "evidence": "docs/labcore versio v3.html:311-316; src/components/workspace/WorkspaceModules.tsx:1146-1252"
+    },
+    {
+      "feature": "Dark-theme palette",
+      "status": "DIFFERENT",
+      "prototype": "Navy background palette.",
+      "application": "Deep teal background palette.",
+      "evidence": "docs/labcore versio v3.html:1-21; src/app/globals.css:1-90"
+    },
+    {
+      "feature": "Responsive behavior across all role routes",
+      "status": "UNVERIFIED",
+      "prototype": "390px mobile state is captured per role/page.",
+      "application": "Mobile CSS overrides are present; full behavior parity is not established by source inspection alone.",
+      "evidence": "parity/output/prototype; parity/output/app"
+    },
+    {
+      "feature": "Component-level selector coverage",
+      "status": "UNVERIFIED",
+      "prototype": "Computed styles captured for named components.",
+      "application": "Existing DOM selectors are used; component counterparts absent from a route are reported as missing.",
+      "evidence": "parity/capture-app.mjs; parity/compare.mjs"
+    },
+    {
+      "feature": "Browser icon-library coverage",
+      "status": "DIFFERENT",
+      "prototype": "Emoji icons dominate the interface.",
+      "application": "Lucide React icons are used in key shell, patient, login, and module views.",
+      "evidence": "docs/labcore versio v3.html:85-159; src/components/workspace/WorkspaceShell.tsx:1-40"
+    }
+  ],
+  "topDifferences": [
+    { "rank": 1, "feature": "Dashboard content density", "prototype": "4–7 stats, quick actions, charts, pipeline, stock, recent invoices.", "application": "Patient and optional low-stock stats with a patient next step.", "evidence": "docs/labcore versio v3.html:272-284; src/app/(lab)/lab/page.tsx:110-145" },
+    { "rank": 2, "feature": "Test Billing composition", "prototype": "Test grid plus sticky 370px cart.", "application": "Single invoice form and checkbox list.", "evidence": "docs/labcore versio v3.html:106-108; src/components/workspace/WorkspaceModules.tsx:230-291" },
+    { "rank": 3, "feature": "Login hero art", "prototype": "Animated blue lab illustration and floating bubbles.", "application": "Teal logo animation with outlined circles.", "evidence": "docs/labcore versio v3.html:72-80; src/app/(public)/login/page.tsx:25-34" },
+    { "rank": 4, "feature": "Login feature chip treatment", "prototype": "Four compact chips.", "application": "Four larger icon-led feature cards.", "evidence": "docs/labcore versio v3.html:31-35; src/app/(public)/login/page.tsx:41-54" },
+    { "rank": 5, "feature": "Patient detail", "prototype": "Patient financial and report information in the detail pane.", "application": "Demographics plus links to other workspace modules.", "evidence": "docs/labcore versio v3.html:265-271; src/components/patients/PatientDirectory.tsx:143-173" },
+    { "rank": 6, "feature": "Sample workflow layout", "prototype": "Three-column kanban board.", "application": "Vertical record cards and inline forms.", "evidence": "docs/labcore versio v3.html:111-113; src/components/workspace/WorkspaceModules.tsx:668-710" },
+    { "rank": 7, "feature": "Dashboard quick actions", "prototype": "Visible tile grid.", "application": "No tile grid.", "evidence": "docs/labcore versio v3.html:42; src/app/(lab)/lab/page.tsx:110-145" },
+    { "rank": 8, "feature": "Dashboard charts", "prototype": "Collection bars, donut, and legend.", "application": "No dashboard charts.", "evidence": "docs/labcore versio v3.html:98-103, 277-283; src/app/(lab)/lab/page.tsx:110-145" },
+    { "rank": 9, "feature": "Dashboard recent invoices", "prototype": "Recent-invoice table.", "application": "No recent-invoice section.", "evidence": "docs/labcore versio v3.html:284; src/app/(lab)/lab/page.tsx:110-145" },
+    { "rank": 10, "feature": "Dashboard stock panel", "prototype": "Stock card with item rows.", "application": "Low-stock stat and bell alert list.", "evidence": "docs/labcore versio v3.html:280-283; src/app/(lab)/lab/page.tsx:128-133" },
+    { "rank": 11, "feature": "Report list layout", "prototype": "Table-first report interface.", "application": "Cards with inline actions/forms.", "evidence": "docs/labcore versio v3.html:198-202; src/components/workspace/WorkspaceModules.tsx:780-912" },
+    { "rank": 12, "feature": "Invoice history layout", "prototype": "Table with receipt and reprint buttons.", "application": "Invoice cards with print/payment actions.", "evidence": "docs/labcore versio v3.html:203; src/components/workspace/WorkspaceModules.tsx:618-650" },
+    { "rank": 13, "feature": "Analytics visualization", "prototype": "Revenue/category bars.", "application": "Metric cards only.", "evidence": "docs/labcore versio v3.html:207-211; src/components/workspace/WorkspaceModules.tsx:1127-1144" },
+    { "rank": 14, "feature": "Print-request review", "prototype": "Table-based queue.", "application": "Card-based queue with inline decisions.", "evidence": "docs/labcore versio v3.html:206; src/components/workspace/WorkspaceModules.tsx:1339-1378" },
+    { "rank": 15, "feature": "Dark-mode palette", "prototype": "Navy surfaces.", "application": "Deep teal surfaces.", "evidence": "docs/labcore versio v3.html:1-21; src/app/globals.css:1-90" },
+    { "rank": 16, "feature": "Create Lab flow", "prototype": "Modal with permissions picker.", "application": "Inline metadata form without the picker.", "evidence": "docs/labcore versio v3.html:221-229; src/components/platform/CreateLabForm.tsx:8-97" },
+    { "rank": 17, "feature": "Add User flow", "prototype": "Modal for role and page grants.", "application": "Inline invite and access forms.", "evidence": "docs/labcore versio v3.html:311-316; src/components/workspace/WorkspaceModules.tsx:1146-1252" },
+    { "rank": 18, "feature": "Sidebar iconography", "prototype": "Emoji icons.", "application": "Lucide outline icons.", "evidence": "docs/labcore versio v3.html:146-159; src/components/workspace/WorkspaceShell.tsx:132-155" },
+    { "rank": 19, "feature": "Login demo roles", "prototype": "One-click demo role buttons.", "application": "No demo-role buttons.", "evidence": "docs/labcore versio v3.html:300-307; src/app/(public)/login/page.tsx" },
+    { "rank": 20, "feature": "Brand mark", "prototype": "Blue flask mark.", "application": "Teal pulse-circle mark retained from the application branding.", "evidence": "docs/labcore versio v3.html:223, 327-328; src/components/brand/Logo.tsx" },
+    { "rank": 21, "feature": "Bell badge animation", "prototype": "Pulsing red numeric badge.", "application": "Numeric red badge without the pulse animation.", "evidence": "docs/labcore versio v3.html:90-91; src/components/workspace/WorkspaceShell.tsx:197-224; src/app/globals.css:295-309" },
+    { "rank": 22, "feature": "Bell alert menu treatment", "prototype": "Pulsing count and compact alert rows.", "application": "Counted reagent alerts with a larger review-stock action.", "evidence": "docs/labcore versio v3.html:90-91, 295-300; src/components/workspace/WorkspaceShell.tsx:197-231" },
+    { "rank": 23, "feature": "Account avatar", "prototype": "Lab logo image.", "application": "User initials.", "evidence": "docs/labcore versio v3.html:85-88; src/components/workspace/WorkspaceShell.tsx:225-240" },
+    { "rank": 24, "feature": "Theme/text controls", "prototype": "Emoji-labelled sliders.", "application": "Buttons/settings with a different switch treatment.", "evidence": "docs/labcore versio v3.html:93-99; src/components/workspace/WorkspaceShell.tsx:235-275" },
+    { "rank": 25, "feature": "Stock notification presentation", "prototype": "Counted, pulsing, clickable alerts that navigate to their modules.", "application": "Counted and clickable stock alerts; the count does not pulse.", "evidence": "docs/labcore versio v3.html:90-91, 295-300; src/components/workspace/WorkspaceShell.tsx:197-231; src/app/globals.css:295-309" },
+    { "rank": 26, "feature": "Patient toolbar/detail density", "prototype": "List, demographic detail, and billing/report summaries.", "application": "Searchable list and demographic detail only.", "evidence": "docs/labcore versio v3.html:265-271; src/components/patients/PatientDirectory.tsx:108-173" },
+    { "rank": 27, "feature": "Settings logo control", "prototype": "Upload and preview.", "application": "No logo upload/preview field.", "evidence": "docs/labcore versio v3.html:220-224; src/components/workspace/WorkspaceModules.tsx:1255-1295" },
+    { "rank": 28, "feature": "Dashboard sample pipeline", "prototype": "Progress strip.", "application": "No equivalent dashboard element.", "evidence": "docs/labcore versio v3.html:101-103, 277-283; src/app/(lab)/lab/page.tsx:110-145" },
+    { "rank": 29, "feature": "Receipt list treatment", "prototype": "Table rows with total/paid/status columns.", "application": "Cards with totals and inline payment actions.", "evidence": "docs/labcore versio v3.html:203; src/components/workspace/WorkspaceModules.tsx:618-650" },
+    { "rank": 30, "feature": "Mobile layout", "prototype": "Sidebar compacts to 56px and patient/billing layouts stack at narrow widths.", "application": "Sidebar compacts to 56px and patient panes stack; billing uses a different form layout.", "evidence": "docs/labcore versio v3.html:114, 140; src/app/globals.css:1090-1160" }
+  ],
+  "iconLibraryFiles": [
+    "src/components/workspace/WorkspaceShell.tsx",
+    "src/components/patients/PatientDirectory.tsx",
+    "src/app/(lab)/lab/page.tsx",
+    "src/app/(doctor)/doctor/page.tsx",
+    "src/app/(public)/login/page.tsx",
+    "src/app/(public)/status/page.tsx",
+    "src/app/(public)/activate/[token]/page.tsx"
+  ]
+}

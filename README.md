@@ -76,6 +76,12 @@ Run application checks with:
 - `npm run typecheck`
 - `npm run build`
 
+## Local prototype parity audit
+
+The parity harness compares the HTML prototype with the application using synthetic accounts and a local Supabase stack only. Start Supabase with `npx supabase start`, then create or refresh the local fake accounts with `npm run seed:accounts --prefix parity`. Their credentials are kept in the ignored `parity/accounts.local.json`; never commit or share that file.
+
+Run `npm run capture:prototype --prefix parity`, `npm run capture:prototype:modals --prefix parity`, and `npm run capture:app --prefix parity`, then generate `parity/report.md` and `parity/report.json` with `npm run compare --prefix parity`. The app capture rejects non-loopback app and Supabase URLs. To verify only the lab-admin stock-alert interaction, set `PARITY_CAPTURE_ROLES=lab_admin` and `PARITY_CAPTURE_INTERACTIONS_ONLY=1` before running the app capture.
+
 ## Setup still required
 
 - Configure Supabase Auth email delivery and deploy the invitation function.
@@ -83,3 +89,8 @@ Run application checks with:
 - Provision/activate patient accounts through the administrator workflow.
 - Configure the trusted retention scheduler, managed backups, and a restore drill.
 - Complete authenticated integration tests and an independent clinical/security review before production use.
+
+## Dev-only superadmin seed
+
+For local/dev testing only, set `LABCORE_ALLOW_DEV_SEED=true` and `DEV_SUPERADMIN_PASSWORD` in `.env.local` and run `npm run seed:dev-superadmin`.
+Delete or rotate this account before the first real customer; production Developer accounts need a strong unique password and MFA.

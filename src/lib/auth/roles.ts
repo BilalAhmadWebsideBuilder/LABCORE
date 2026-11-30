@@ -17,6 +17,7 @@ export const LAB_DASHBOARD_ROLES = [
   "receptionist",
   "technician",
   "billing_staff",
+  "reporting_doctor",
 ] as const;
 
 export const STAFF_ROLE_LABELS: Record<string, string> = {

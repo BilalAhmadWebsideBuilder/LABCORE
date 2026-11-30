@@ -1,15 +1,16 @@
 import "server-only";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getDashboardPath } from "./roles";
 
-export async function requireMembership(allowedRoles: readonly string[]) {
+const getCurrentMembership = cache(async () => {
   const supabase = await createSupabaseServerClient();
   const { data: claims, error: claimsError } = await supabase.auth.getClaims();
   const userId = claims?.claims?.sub;
 
   if (claimsError || typeof userId !== "string") {
-    redirect("/login");
+    return null;
   }
 
   const { data: memberships, error: membershipError } = await supabase
@@ -24,10 +25,22 @@ export async function requireMembership(allowedRoles: readonly string[]) {
   }
 
   if (memberships.length !== 1) {
+    return null;
+  }
+
+  return {
+    userId,
+    labId: memberships[0].lab_id,
+    role: memberships[0].role,
+  };
+});
+
+export async function requireMembership(allowedRoles: readonly string[]) {
+  const membership = await getCurrentMembership();
+  if (!membership) {
     redirect("/login");
   }
 
-  const membership = memberships[0];
   const dashboardPath = getDashboardPath(membership.role);
 
   if (!dashboardPath) {
@@ -38,7 +51,7 @@ export async function requireMembership(allowedRoles: readonly string[]) {
     redirect(dashboardPath);
   }
 
-  return { userId, labId: membership.lab_id, role: membership.role };
+  return membership;
 }
 
 export async function requirePlatformDeveloper() {

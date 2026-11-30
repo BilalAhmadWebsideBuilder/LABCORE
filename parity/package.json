@@ -1,0 +1,17 @@
+{
+  "name": "labcore-parity-audit",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "seed:accounts": "node seed-accounts.mjs",
+    "capture:prototype": "node capture-prototype.mjs",
+    "capture:prototype:modals": "node capture-prototype-modals.mjs",
+    "capture:app": "node capture-app.mjs",
+    "compare": "node compare.mjs"
+  },
+  "devDependencies": {
+    "pixelmatch": "^8.0.0",
+    "playwright": "^1.65.1",
+    "pngjs": "^7.0.0"
+  }
+}

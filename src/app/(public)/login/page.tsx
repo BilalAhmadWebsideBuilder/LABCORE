@@ -7,6 +7,9 @@ import { Logo } from "@/components/brand/Logo";
 
 const initialState: SignInState = { error: null };
 
+const IS_DEMO_MODE =
+  process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+
 const DEMO_ACCOUNTS = [
   { email: "developer@labcore.demo", role: "dev", title: "Developer", desc: "Platform owner: labs only" },
   { email: "admin@lab2.demo", role: "admin", title: "Lab Admin", desc: "Everything in the lab" },
@@ -25,7 +28,6 @@ export default function LoginPage() {
 
   function pickDemo(demoEmail: string) {
     setEmail(demoEmail);
-    setPassword("demo123");
   }
 
   return (
@@ -161,24 +163,26 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="mt-4 pt-4 border-t border-[var(--line)]">
-          <label className="block text-xs text-[var(--mut)] mb-2 font-medium">
-            Or open a demo account (password demo123)
-          </label>
-          <div className="dm">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.email}
-                type="button"
-                onClick={() => pickDemo(acc.email)}
-                className="text-left"
-              >
-                <div className="text-sm font-semibold">{acc.title}</div>
-                <small className="block text-[11px] text-[var(--mut)] truncate">{acc.desc}</small>
-              </button>
-            ))}
+        {IS_DEMO_MODE && (
+          <div className="mt-4 pt-4 border-t border-[var(--line)]">
+            <label className="block text-xs text-[var(--mut)] mb-2 font-medium">
+              Or select a dev demo account email
+            </label>
+            <div className="dm">
+              {DEMO_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.email}
+                  type="button"
+                  onClick={() => pickDemo(acc.email)}
+                  className="text-left"
+                >
+                  <div className="text-sm font-semibold">{acc.title}</div>
+                  <small className="block text-[11px] text-[var(--mut)] truncate">{acc.desc}</small>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="flex justify-between items-center mt-3 text-xs text-[var(--mut)]">
           <span>LabCore v1.0</span>

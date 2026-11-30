@@ -2,30 +2,29 @@
 
 ## Completed
 
-- Baseline audit saved in `docs/AUDIT-REPORT.md` and committed as `6262b67`.
-- Static authorization review found no exploitable vulnerability in the reviewed scope.
-- Added recoverable error states for the patient report portal and report/invoice print pages.
-- Made the dashboard show a clear setup/error state instead of throwing on database access failures, and enforce the dashboard page grant.
-- Added an optional isolated Next.js build directory so production builds can be checked without sharing the running development server's `.next` directory.
-- Replaced placeholder forgot/reset password screens with Supabase Auth reset-link and password-update flows.
-- Added tenant-scoped low-stock reagents to the dashboard and workspace notification menu.
-- Updated PWA branding to reuse the existing tracked LabCore SVG and documented migration 016.
-- Expanded the pgTAP tenant suite to 14 assertions, including staff read/write isolation in both laboratory directions and patient published-report isolation.
-- Added migration 017 to replace the PostgreSQL-incompatible trash `UNION` query after migration 008 is already applied.
-- Removed the workspace date snapshot that caused Next.js 16 prerender instability.
+- Added recoverable error states for patient report and print routes, and dashboard setup/error handling with its page-grant check.
+- Implemented Supabase Auth password recovery, tenant-scoped low-stock alerts, and the dashboard stock count.
+- Preserved the existing LabCore logo and made the login columns equal-width with four feature cards.
+- Added authenticated patient and platform Help routes and completed the captured application routes for the seeded roles.
+- Added local-only capture and resume support. Fake credentials remain in ignored `parity/accounts.local.json`.
+- Verified the low-stock notification against one local synthetic reagent: badge count `1`, one alert, screenshot captured, and link navigation to `/lab/reagent-stock`.
+- Kept migration files 001–017 unchanged. Migration 017 already exists; new schema work must start at 018.
 
-## Current validation
+## Validation
 
-- `npm run lint`: passed for the recoverable-error task.
-- `npm run typecheck`: passed for the recoverable-error task.
-- `npm run build` with `LABCORE_NEXT_DIST_DIR=.next-build`: passed for the recoverable-error task.
-- `npm run test:integration`: previously blocked because local Postgres at `127.0.0.1:54322` is not running.
+- `npm run lint`: passed.
+- `npm run typecheck`: passed.
+- Isolated Next.js 16 production build: passed.
+- `npm run test:integration`: passed (2 SQL files, 15 pgTAP tests).
+
+## Parity status
+
+- Captured 408 prototype states and all 400 available application page states. The developer Demo route is intentionally omitted because it would rely on shared demo credentials; its eight prototype states remain unverified.
+- `parity/report.md` and `parity/report.json` contain the screenshot comparison and feature inventory. The app still has substantial verified visual differences across dashboards, billing, samples, patient detail, reports, analytics, settings, and other modules; this is not full visual parity.
+- The stock-alert interaction screenshot is `parity/output/app/lab-admin-stock-alert-menu.png`.
 
 ## Remaining
 
-1. Run Docker/local Supabase and execute the expanded 14-assertion pgTAP tenant-isolation tests.
-2. Complete final route smoke review and visual consistency checks while preserving the existing logo.
-3. Run the final lint, typecheck, build, test attempt, secret scan, and Git status review.
-4. Commit and push the final test/documentation updates to `main`.
-
-No existing migration has been edited. Any required schema changes start at `202611260016`.
+1. Finish refreshing the comparison and audit docs with final counts.
+2. Rerun lint, typecheck, build, and integration tests after the final edits.
+3. Review the intended Git changes, commit them, and push `main` only after validation. Never force-push.

@@ -1,28 +1,34 @@
-# LabCore Frontend Completion Report
+# LabCore Production & Completion Report
 
-## What Was Done
-- **Design Tokens, Fonts & Layout Shell (Phase 1)**: Copied prototype CSS variables, dark mode tokens, Inter font weights, `html.lg` zoom (`1.15`), collapsible 208px/62px sidebar with emoji navigation, translucent 60px header with rotating toggle arrow, date chip, pulsing notification bell, and account menu with theme/text-size sliders.
-- **Login Page (Phase 2)**: Two-column `.login` layout with animated SVG lab hero and quick demo account buttons.
-- **Dashboard (Phase 3)**: Real-data Supabase queries for invoices, samples, reports, reagents, and estimated profit RPC (`supabase/migrations/202611300018_estimated_profit_rpc.sql`), rendered with `.st` stat cards, `.qa` quick actions, 7-day `.ch` bar chart, `.dn` donut chart, `.pr` pipeline bars, and `.si` stock alerts.
-- **Master-Data CRUD (Phase 4)**: Implemented `CrudTableModal` (`.tb`, `.proto-table`, `.ov/.pap.fm` modal, `.fg` form grid) for Tests, Departments, Referring Doctors, Reagent Stock, and Expenses.
-- **Test Billing (Phase 5)**: Replaced the form with the prototype `.bl` (`1fr 370px`) POS layout: search/sample/sort toolbar, department `.chips`, `.tg`/`.tc` selectable test cards, sticky `.cart` with inline `＋ New patient` registration (`createLabInvoice` updated to register atomically), discount/payment/referred-by fields, `.sm` totals, and `.ov/.pap` printable receipt modal.
-- **Patients, Samples & Reports (Phase 6)**:
-  - **Patients**: `.sp2` split pane with `.pc` list, `.av` avatars, `.kv` details grid, Balance & inline Receive payment form, Invoices table, and `＋ Add Patient` `.ov/.pap.fm` modal.
-  - **Samples**: 3-column `.kb`/`.kc`/`.k` Kanban board (Collected 🧫, Processing ⚙️, Done ✅) with role-gated forward buttons and staff assignment.
-  - **Reports**: Prototype table with inline result entry, review/publish actions, file attachments, and `View report` `.ov/.pap` modal.
-- **Remaining Workspace Pages (Phase 7)**:
-  - **Invoice History**: Prototype table with `View receipt` modal, `Print PDF`, `Request reprint`, and inline payment recording.
-  - **Print Requests / My Print Requests**: Prototype table queue with `Approve` / `Reject` actions.
-  - **Analytics**: `.stats` cards and department revenue `.bar` support.
-  - **Settings**: `Lab profile` with live logo upload preview, `.fg` grid, and retention policy.
-  - **Trash Bin & Help**: Prototype table with `Restore` buttons and prototype Help copy.
-- **Permissions UI (Phase 8)**:
-  - **Manage Users**: Search toolbar, `＋ Add User` modal, and `Edit User` modal with `.pks`/`.pk`/`.bx` boxed page-grant checkboxes.
-  - **Platform Labs Console**: Developer warning banner, Labs table, and `Create New Lab` modal with `.pks` boxed page picker.
-- **Responsive & Print Polish (Phase 9)**: Added prototype `@media (max-width: 900px)`, `@media (max-width: 760px)`, and `@media print` (`.np` hiding) rules in `src/app/globals.css`.
+## 1. What Changed
+- **Phase 10 Logo Palette (`src/app/globals.css`)**: Updated CSS color variables and hardcoded theme accents to the logo palette: navy (`#081b3d`, `#0d2966`, `#13368f`), teal (`#25c6bc`, `#0d9ab4`), and mint (`#a7f3d0`) for both light and dark themes. Used `#0d9ab4` for light-mode `--pri` so button/text contrast meets WCAG AA.
+- **Demo Mode Gating (`src/app/(public)/login/page.tsx`)**: Gated the demo account quick-fill buttons behind `process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEMO_MODE === "true"` and removed the hardcoded `"demo123"` password from client UI state.
+- **Security Headers (`next.config.ts`)**: Added `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, and `Content-Security-Policy: frame-ancestors 'none'`.
+- **Dev-only Superadmin Seed (`scripts/seed-dev-superadmin.mjs`, `package.json`, `README.md`)**:
+  - Creates/updates `bilalahmad@gmail.com` via `supabase.auth.admin.createUser` / `updateUserById` with `email_confirm: true` using `DEV_SUPERADMIN_PASSWORD` from `.env.local` (never hard-coded or logged).
+  - Assigns platform developer role in `public.platform_developers` and `public.profiles` without adding any lab `memberships` or weakening RLS.
+  - Enforces safety guards: refuses unless `LABCORE_ALLOW_DEV_SEED=true`, refuses when `NODE_ENV=production` or `VERCEL_ENV=production`, and refuses production Supabase URLs.
+  - Added `npm run seed:dev-superadmin` and the production rotation/MFA warning in `README.md`.
 
-## What Is Left / Notes to Apply
-1. **Database Migrations**: Ensure `supabase/migrations/202611300018_estimated_profit_rpc.sql` is applied to your Supabase project (`get_lab_estimated_profit` RPC).
-2. **Logo Persistence**: In `SettingsForm`, the logo file picker provides an instant client-side preview; persisting uploaded lab logos to Supabase Storage (`labs.logo_path`) requires a storage bucket + upload action if not already configured.
-3. **Platform Lab Page-Grant Persistence**: `CreateLabForm` renders the `.pks` page picker in the UI; `create_lab_with_admin` RPC in `src/app/actions/platform.ts` currently provisions the lab and admin without custom `pageKeys` filtering unless extended in SQL.
-4. **Visual Screenshot Pass**: Run `npm run dev` and visually inspect each route against `parity/labcore-workspace-v3.html` in a browser.
+## 2. Security Verification
+- **Lab admin creation (`create_lab_with_admin` in `supabase/migrations/202611260016_lab_onboarding.sql`)** — *SEEN IN CODE ONLY*: `SECURITY DEFINER` RPC checks `auth.uid() is null OR NOT is_platform_developer()` (`42501`), looks up an existing `auth.users` account by email, and inserts `labs`, `lab_settings`, `profiles`, `memberships`, and `page_grants`. It does not use the service-role key and does not create new auth users directly.
+- **Staff invitation (`supabase/functions/invite-lab-staff/index.ts`)** — *SEEN IN CODE ONLY*: Validates caller JWT with the anon client, verifies `has_lab_permission(labId, 'staff.manage')` and `'roles.manage'`, and checks `has_lab_page_access(labId, page)` for every requested page (returning 403 if the caller lacks a page) before using `SUPABASE_SERVICE_ROLE_KEY` for `auth.admin.inviteUserByEmail` and calling `assign_invited_member`.
+- **Server-side page-grant enforcement (`set_staff_access` in `supabase/migrations/202611260008_operational_workflows.sql`)** — *SEEN IN CODE ONLY*: `SECURITY DEFINER` function checks `staff.manage` and `roles.manage` and raises `42501` if any requested `page_key` fails `has_lab_page_access(p_lab_id, page_key)`.
+- **Developer isolation (`supabase/migrations/202611250003_platform_developer.sql` + live local test)** — *VERIFIED BY RUNNING*:
+  - `npm test` (`npx supabase test db`): `Files=2, Tests=15, Result: PASS` (`schema_smoke.sql` and `tenant-isolation.test.sql`).
+  - Signed in as seeded `bilalahmad@gmail.com` against local Supabase (`http://127.0.0.1:54321`): `is_platform_developer()` returned `true`, `labs` returned `2 rows`, `memberships` returned `0 rows`, and `patients`, `reports`, `invoices` each returned `0 rows`.
+  - Route guards in `src/app/(platform)/platform/page.tsx` (`requirePlatformDeveloper()`) and `src/app/(lab)/lab/patients/page.tsx` (`requireMembership(...)`) *SEEN IN CODE*.
+
+## 3. Go-Live Checklist Status
+| Checklist Item | Status | Evidence / Action Required |
+|---|---|---|
+| No demo data/passwords in production | SEEN IN CODE | `login/page.tsx` gates demo buttons to `NODE_ENV !== "production" && NEXT_PUBLIC_DEMO_MODE === "true"`. |
+| RLS on every table/bucket & tenant isolation | VERIFIED (Local DB) / NEEDS DEPLOYMENT | `npm test` (15 pgTAP tests) + Developer RLS query passed on local Supabase. Must push migrations to staging/prod and run Supabase Security Advisor. |
+| Service-role key only in server/Edge Functions | SEEN IN CODE | Verified in `invite-lab-staff` and `scripts/seed-dev-superadmin.mjs`; `.env.*` gitignored. |
+| Backups/PITR & restore drill (`docs/RESTORE.md`) | NEEDS DEPLOYMENT | Enable PITR/backups in Supabase dashboard and test restore into staging. |
+| Auth settings (sign-up off, SMTP, MFA, URLs) | NEEDS DEPLOYMENT | Configure in Supabase Auth dashboard for staging/production. |
+| Atomic RPCs & immutable published reports | SEEN IN CODE / NEEDS DEPLOYMENT | Implemented in migrations; apply all migrations through `202611300018_estimated_profit_rpc.sql`. |
+| Public report links (`/r/:token`) | SEEN IN CODE | Tokenized routes exist; rate-limiting & expiry depend on deployed Edge/DB config. |
+| Security headers & CI | PARTIAL | Security headers added to `next.config.ts`; GitHub Actions CI workflow not yet added. |
+| Legal (Terms, Privacy, DPA) | NEEDS REVIEW | Must be drafted and reviewed by qualified legal counsel before launch. |
+| Visual browser parity check | NOT RUN | Browser screenshot comparison against `parity/labcore-workspace-v3.html` across all roles/themes was not run in this environment. |
