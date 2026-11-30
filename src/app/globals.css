@@ -30,8 +30,6 @@
   --success: #15803d;
   --focus: var(--pri);
   box-sizing: border-box;
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 :root[data-theme="dark"] {
