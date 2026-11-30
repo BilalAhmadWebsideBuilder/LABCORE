@@ -31,7 +31,7 @@ function Submit() {
   );
 }
 
-export default function LoginView({ logo, action, error, forgotHref = "/forgot-password", statusHref, version = "v1.0", demoAccounts }: Props) {
+export default function LoginView({ logo, action, error, forgotHref = "/forgot-password", demoAccounts }: Props) {
   const email = useRef<HTMLInputElement>(null);
   const pass = useRef<HTMLInputElement>(null);
   return (
@@ -40,20 +40,22 @@ export default function LoginView({ logo, action, error, forgotHref = "/forgot-p
         <i className="lc-bub" style={{ width: 140, height: 140, top: -30, right: -30 }} />
         <i className="lc-bub" style={{ width: 90, height: 90, bottom: 40, left: 30, animationDelay: "1.5s" }} />
         <i className="lc-bub" style={{ width: 50, height: 50, top: "45%", right: "18%", animationDelay: "3s" }} />
-        <div className="lc-lock">
-          <div className="lc-logo">{logo}</div>
-          <div>
-            <h1 className="lc-word">Lab<span>Core</span></h1>
-            <p className="lc-tag">Accurate results. Trusted care.</p>
+        <div className="lc-brand-inner">
+          <div className="lc-lock">
+            <div className="lc-logo">{logo}</div>
+            <div>
+              <h1 className="lc-word">Lab<span>Core</span></h1>
+              <p className="lc-tag">Accurate results. Trusted care.</p>
+            </div>
           </div>
-        </div>
-        <p className="lc-lead">One workspace for billing, samples, results and reports. Every lab sees only its own data.</p>
-        <LabIllustration />
-        <div className="lc-fl">
-          <span>🧾 Fast test billing with receipts</span>
-          <span>🧫 Live sample tracking</span>
-          <span>📄 Verified reports for patients</span>
-          <span>🔐 Role-based access per lab</span>
+          <p className="lc-lead">One workspace for billing, samples, results and reports. Every lab sees only its own data.</p>
+          <LabIllustration />
+          <div className="lc-fl">
+            <span>🧾 Fast test billing with receipts</span>
+            <span>🧫 Live sample tracking</span>
+            <span>📄 Verified reports for patients</span>
+            <span>🔐 Role-based access per lab</span>
+          </div>
         </div>
       </section>
 
@@ -87,10 +89,6 @@ export default function LoginView({ logo, action, error, forgotHref = "/forgot-p
             </div>
           </>
         ) : null}
-        <div className="lc-foot">
-          <span>LabCore {version}</span>
-          {statusHref ? <a className="lc-link" href={statusHref}>System status</a> : <span />}
-        </div>
       </section>
     </div>
   );

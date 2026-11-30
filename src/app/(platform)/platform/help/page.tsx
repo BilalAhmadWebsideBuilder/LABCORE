@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WorkspaceShell } from "@/components/workspace/WorkspaceShell";
 import { requirePlatformDeveloper } from "@/lib/auth/authorization";
 import { connection } from "next/server";
 
@@ -10,22 +11,32 @@ export default async function PlatformHelp() {
   await requirePlatformDeveloper();
 
   return (
-    <main className="min-h-screen bg-[#061519] p-4 text-[#E8F6F5] lg:p-8">
-      <section className="mx-auto max-w-3xl rounded-xl border border-[#1A4250] bg-[#0B2229] p-5 sm:p-8">
-        <Link className="text-sm font-semibold text-[#5EE0D1]" href="/platform">
-          Back to platform
-        </Link>
-        <h1 className="mt-5 font-heading text-3xl font-bold">Platform help</h1>
-        <p className="mt-3 text-sm leading-6 text-[#9FB8BC]">
-          Platform developer access is limited to laboratory metadata. Use Create a laboratory to
-          onboard an administrator; patient and clinical records are managed only inside each lab.
-        </p>
-        <h2 className="mt-8 font-heading text-xl font-bold">Safe local demonstrations</h2>
-        <p className="mt-2 text-sm leading-6 text-[#9FB8BC]">
-          Use local parity accounts and synthetic seed data for demonstrations. Do not add shared
-          demo passwords or one-click demo sign-in controls to a deployed login page.
-        </p>
-      </section>
-    </main>
+    <WorkspaceShell
+      platformMode
+      labName="LabCore Platform"
+      userName="Developer"
+      roleLabel="Platform Super Admin"
+      grantedPages={["labs", "help"]}
+    >
+      <div className="pg">
+        <div className="card" style={{ padding: 20 }}>
+          <Link className="btn g s" href="/platform" style={{ marginBottom: 14 }}>
+            ← Back to Labs
+          </Link>
+          <h2 style={{ margin: "0 0 8px" }}>Platform Developer Help</h2>
+          <p style={{ color: "var(--mut)", margin: "0 0 16px", maxWidth: "65ch" }}>
+            Platform developer access is limited to laboratory metadata, administrator onboarding, page
+            grants, and subscription access durations. Patient, billing, and clinical records are strictly
+            isolated inside each laboratory.
+          </p>
+          <h3 style={{ margin: "0 0 6px" }}>Access Duration & Freezing</h3>
+          <p style={{ color: "var(--mut)", margin: 0, maxWidth: "65ch" }}>
+            You can assign a preset duration (1 Month, 2 Months, 6 Months, 1 Year, Lifetime) or a custom
+            number of days when creating or managing a lab. Once expired or manually frozen, all lab
+            staff access is blocked at the database RLS layer without deleting any records.
+          </p>
+        </div>
+      </div>
+    </WorkspaceShell>
   );
 }

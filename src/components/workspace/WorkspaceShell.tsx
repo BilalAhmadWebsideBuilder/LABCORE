@@ -133,16 +133,21 @@ export function WorkspaceShell({
   // Filter visible items based on granted pages or fallback
   const visibleNavigation = NAVIGATION_ITEMS.filter((item) => {
     if (platformMode) {
-      return ["labs", "demo", "help"].includes(item.page);
+      return ["labs", "help"].includes(item.page);
     }
     return grantedPages.includes(item.page);
+  }).map((item) => {
+    if (platformMode && item.page === "help") {
+      return { ...item, href: "/platform/help" };
+    }
+    return item;
   });
 
   // Current page detection
-  const currentPage = NAVIGATION_ITEMS.find((item) => {
-    if (item.href === "/lab") return pathname === "/lab";
+  const currentPage = visibleNavigation.find((item) => {
+    if (item.href === "/lab" || item.href === "/platform") return pathname === item.href;
     return pathname.startsWith(item.href);
-  }) || { label: "Dashboard", emoji: "🏠" };
+  }) || (platformMode ? { label: "Labs", emoji: "🏢" } : { label: "Dashboard", emoji: "🏠" });
 
   const formattedDate = currentDate
     ? new Intl.DateTimeFormat("en", {
@@ -150,7 +155,7 @@ export function WorkspaceShell({
         day: "numeric",
         month: "short",
       }).format(new Date(`${currentDate}T12:00:00`))
-    : "Thu, 26 Nov";
+    : "";
 
   const alertCount = stockAlerts.length;
 
@@ -162,7 +167,7 @@ export function WorkspaceShell({
           collapsed ? "c is-collapsed w-[62px] px-2 py-3.5" : "w-[208px] px-2.5 py-3.5"
         }`}
         style={{
-          background: "linear-gradient(185deg, #0f3a8a 0%, #0b2a5b 45%, #071a38 100%)",
+          background: "linear-gradient(185deg, #13368f 0%, #0d2966 45%, #081b3d 100%)",
           color: "#cfdcf3",
           transition: "width 0.3s, padding 0.3s",
         }}
