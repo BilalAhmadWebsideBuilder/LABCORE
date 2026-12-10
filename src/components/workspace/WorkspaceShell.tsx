@@ -246,9 +246,6 @@ export function WorkspaceShell({
               <b className="nm truncate max-w-[160px] sm:max-w-[200px] text-[13px] font-bold text-[var(--ink)]">
                 {labName}
               </b>
-              <small className="text-[11px] text-[var(--mut)] hidden sm:block">
-                {platformMode ? "Platform console" : "Laboratory workspace"}
-              </small>
             </div>
             <button
               type="button"

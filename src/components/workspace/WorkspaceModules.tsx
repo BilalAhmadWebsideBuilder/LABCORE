@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { CrudTableModal, type CrudField, type CrudRow } from "@/components/crud/CrudTableModal";
 import {
   createPrintRequest,
@@ -27,6 +28,7 @@ import {
   publishReportResult,
   recordInvoicePayment,
   reviewReportResult,
+  searchBillingPatients,
   saveReportResult,
   saveWorkingHour,
   setLabResourceActive,
@@ -257,23 +259,55 @@ export function InvoiceBuilder({
   canDiscount: boolean;
   canRegisterPatient: boolean;
 }) {
+  const router = useRouter();
   const [state, action, pending] = useActionState(createLabInvoice, emptyWorkflow);
   const [search, setSearch] = useState("");
   const [selectedCat, setSelectedCat] = useState("All");
   const [sampleFilter, setSampleFilter] = useState("All");
   const [sortBy, setSortBy] = useState<"name" | "price" | "tat">("name");
-  const [cartIds, setCartIds] = useState<string[]>([]);
+  const [cart, setCart] = useState<Record<string, number>>({});
   const [patientId, setPatientId] = useState(patients[0]?.id ?? (canRegisterPatient ? "__new__" : ""));
+  const [patientSearch, setPatientSearch] = useState(patients[0]?.label ?? "");
+  const [patientResults, setPatientResults] = useState(patients);
+  const [patientSearchOpen, setPatientSearchOpen] = useState(false);
+  const [patientSearchError, setPatientSearchError] = useState("");
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [newDateOfBirth, setNewDateOfBirth] = useState("");
   const [newGender, setNewGender] = useState("male");
+  const [newPatientCategory, setNewPatientCategory] = useState("Walk-in");
   const [discount, setDiscount] = useState(0);
   const [discountReason, setDiscountReason] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [amountPaid, setAmountPaid] = useState("");
   const [referredBy, setReferredBy] = useState("");
   const [receiptOpen, setReceiptOpen] = useState(true);
+
+  useEffect(() => {
+    const query = patientSearch.trim();
+    if (query.length < 2) return;
+
+    let active = true;
+    const timer = window.setTimeout(() => {
+      searchBillingPatients(query)
+        .then((results) => {
+          if (active) {
+            setPatientResults(results);
+            setPatientSearchError("");
+          }
+        })
+        .catch((error: unknown) => {
+          if (active) {
+            setPatientResults([]);
+            setPatientSearchError(error instanceof Error ? error.message : "Patient search failed.");
+          }
+        });
+    }, 300);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [patientSearch, patients]);
 
   const currency = labMeta?.currency ?? "PKR";
   const fmt = (n: number) => `${currency} ${Number(n).toLocaleString()}`;
@@ -297,9 +331,9 @@ export function InvoiceBuilder({
       return a.name.localeCompare(b.name);
     });
 
-  const cartTests = cartIds
-    .map((id) => tests.find((t) => t.id === id))
-    .filter((t): t is TestChoice => Boolean(t));
+  const cartTests = Object.entries(cart)
+    .map(([id, quantity]) => ({ test: tests.find((t) => t.id === id), quantity }))
+    .filter((item): item is { test: TestChoice; quantity: number } => Boolean(item.test));
   const testGroups = Array.from(
     filteredTests.reduce((groups, test) => {
       const department = test.category || "Uncategorized";
@@ -308,19 +342,25 @@ export function InvoiceBuilder({
     }, new Map<string, TestChoice[]>()),
   );
 
-  const subtotal = cartTests.reduce((sum, t) => sum + Number(t.price), 0);
+  const subtotal = cartTests.reduce((sum, { test, quantity }) => sum + Number(test.price) * quantity, 0);
   const total = Math.max(0, subtotal - (Number(discount) || 0));
   const paidNum = amountPaid === "" ? total : Math.min(total, Math.max(0, Number(amountPaid) || 0));
   const balance = Math.max(0, total - paidNum);
 
-  const toggleTest = (id: string) => {
-    setCartIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const setTestQuantity = (id: string, quantity: number) => {
+    setCart((previous) => {
+      const next = { ...previous };
+      if (quantity <= 0) delete next[id];
+      else next[id] = Math.min(20, Math.trunc(quantity));
+      return next;
+    });
   };
 
   const selectedPatientLabel =
     patientId === "__new__"
       ? newName || "Walk-in patient"
-      : patients.find((p) => p.id === patientId)?.label ?? "Patient";
+      : patientResults.find((patient) => patient.id === patientId)?.label ??
+        patients.find((patient) => patient.id === patientId)?.label ?? patientSearch;
 
   return (
     <>
@@ -381,13 +421,14 @@ export function InvoiceBuilder({
                 {selectedCat === "All" && <h3 className="invoice-department-heading">{department}</h3>}
                 <div className="tg">
                   {departmentTests.map((t) => {
-                    const inCart = cartIds.includes(t.id);
+                    const quantity = cart[t.id] ?? 0;
+                    const inCart = quantity > 0;
                     return (
                       <button
                         type="button"
                         key={t.id}
                         className={`tc${inCart ? " in" : ""}`}
-                        onClick={() => toggleTest(t.id)}
+                        onClick={() => setTestQuantity(t.id, quantity + 1)}
                       >
                         <div>
                           <b>{t.name}</b>
@@ -419,22 +460,59 @@ export function InvoiceBuilder({
             {!canRegisterPatient && (
               <p className="workspace-form-note">You do not have permission to register new patients.</p>
             )}
-            <select
+            <input type="hidden" name="patientId" value={patientId} />
+            <input
               id="bp"
-              name="patientId"
-              value={patientId}
-              onChange={(e) => setPatientId(e.target.value)}
-            >
-              {!canRegisterPatient && patients.length === 0 && (
-                <option value="" disabled>No patients available</option>
+              type="search"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={patientSearchOpen}
+              aria-controls="billing-patient-results"
+              placeholder="Search patients by name, ID, or phone"
+              value={patientSearch}
+              onFocus={() => setPatientSearchOpen(true)}
+              onChange={(event) => {
+                setPatientSearch(event.target.value);
+                setPatientId("");
+                setPatientSearchOpen(true);
+              }}
+            />
+            {patientSearchOpen && patientSearch.trim().length >= 2 && (
+              <div id="billing-patient-results" className="invoice-patient-results" role="listbox">
+                {patientResults.length > 0 ? patientResults.map((patient) => (
+                  <button
+                    type="button"
+                    key={patient.id}
+                    role="option"
+                    aria-selected={patient.id === patientId}
+                    onClick={() => {
+                      setPatientId(patient.id);
+                      setPatientSearch(patient.label);
+                      setPatientSearchOpen(false);
+                    }}
+                  >
+                    {patient.label}
+                  </button>
+                )) : !patientSearchError && <p className="em">No matching patients.</p>}
+              </div>
+            )}
+            {patientSearchError && patientSearch.trim().length >= 2 && <p className="patient-form-message is-error" role="alert">{patientSearchError}</p>}
+            <div className="invoice-patient-actions">
+              <span>{patientId && patientId !== "__new__" ? `Selected: ${selectedPatientLabel}` : ""}</span>
+              {canRegisterPatient && (
+                <button
+                  type="button"
+                  className="workspace-secondary-button"
+                  onClick={() => {
+                    setPatientId("__new__");
+                    setPatientSearch("");
+                    setPatientSearchOpen(false);
+                  }}
+                >
+                  ＋ New patient
+                </button>
               )}
-              {canRegisterPatient && <option value="__new__">＋ New patient</option>}
-              {patients.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+            </div>
 
             {patientId === "__new__" && canRegisterPatient && (
               <div className="fg" style={{ margin: "8px 0" }}>
@@ -469,7 +547,7 @@ export function InvoiceBuilder({
                   </select>
                 </div>
                 <div className="full">
-                  <label htmlFor="new-patient-dob">Date of birth</label>
+                  <label htmlFor="new-patient-dob">Date of birth (for age)</label>
                   <input
                     id="new-patient-dob"
                     name="newPatientDateOfBirth"
@@ -478,12 +556,41 @@ export function InvoiceBuilder({
                     onChange={(e) => setNewDateOfBirth(e.target.value)}
                   />
                 </div>
+                <div>
+                  <label htmlFor="new-patient-category">Category</label>
+                  <select
+                    id="new-patient-category"
+                    name="newPatientCategory"
+                    value={newPatientCategory}
+                    onChange={(event) => {
+                      setNewPatientCategory(event.target.value);
+                      if (event.target.value === "Walk-in") setReferredBy("");
+                    }}
+                  >
+                    <option value="Walk-in">Walk-in</option>
+                    <option value="Referred">Referred</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Email</label>
+                  <input name="newPatientEmail" type="email" maxLength={254} />
+                </div>
+                <div className="full">
+                  <label>Address</label>
+                  <input name="newPatientAddress" maxLength={500} />
+                </div>
+                <div className="full">
+                  <label>Clinical information</label>
+                  <textarea name="newPatientClinicalInfo" rows={2} maxLength={2000} />
+                </div>
               </div>
             )}
 
-            {cartIds.map((id) => (
-              <input key={id} type="hidden" name="serviceIds" value={id} />
-            ))}
+            <input
+              type="hidden"
+              name="itemsJson"
+              value={JSON.stringify(cartTests.map(({ test, quantity }) => ({ serviceId: test.id, quantity })))}
+            />
             <input type="hidden" name="initialPayment" value={paidNum} />
             <input type="hidden" name="discountReason" value={discountReason} />
 
@@ -492,18 +599,23 @@ export function InvoiceBuilder({
                 <div className="em">No tests yet. Tap a test to add it.</div>
               ) : (
                 <div className="invoice-cart-lines">
-                  {cartTests.map((t) => (
-                    <div className="invoice-cart-line" key={t.id}>
+                  {cartTests.map(({ test, quantity }) => (
+                    <div className="invoice-cart-line" key={test.id}>
                       <div className="invoice-cart-line-copy">
-                        <b>{t.name}</b>
-                        <small>{t.category || "Uncategorized"}{t.tatHours ? ` · ${t.tatHours} h` : ""}</small>
+                        <b>{test.name}</b>
+                        <small>{test.category || "Uncategorized"}{test.tatHours ? ` · ${test.tatHours} h` : ""}</small>
                       </div>
-                      <b className="invoice-cart-line-price">{fmt(t.price)}</b>
+                      <b className="invoice-cart-line-price">{fmt(test.price * quantity)}</b>
+                      <div className="invoice-cart-quantity" role="group" aria-label={`Quantity of ${test.name}`}>
+                        <button type="button" aria-label={`Decrease ${test.name}`} onClick={() => setTestQuantity(test.id, quantity - 1)}>−</button>
+                        <span>{quantity}</span>
+                        <button type="button" aria-label={`Increase ${test.name}`} onClick={() => setTestQuantity(test.id, quantity + 1)} disabled={quantity >= 20}>+</button>
+                      </div>
                       <button
                         type="button"
                         className="btn g s ib"
-                        aria-label={`Remove ${t.name}`}
-                        onClick={() => toggleTest(t.id)}
+                        aria-label={`Remove ${test.name}`}
+                        onClick={() => setTestQuantity(test.id, 0)}
                       >
                         ✕
                       </button>
@@ -563,18 +675,26 @@ export function InvoiceBuilder({
                   onChange={(e) => setAmountPaid(e.target.value)}
                 />
               </div>
-              {doctors.length > 0 && (
+              {(doctors.length > 0 || patientId === "__new__") && (
                 <div className="full">
                   <label>Referred by</label>
-                  <select value={referredBy} onChange={(e) => setReferredBy(e.target.value)}>
+                  <select
+                    name="referringDoctorId"
+                    value={referredBy}
+                    required={patientId === "__new__" && newPatientCategory === "Referred"}
+                    onChange={(e) => setReferredBy(e.target.value)}
+                  >
                     <option value="">Self / walk-in</option>
                     {doctors.map((d) => (
-                      <option key={d.id} value={d.full_name}>
+                      <option key={d.id} value={d.id}>
                         {d.full_name}
                       </option>
                     ))}
                   </select>
                 </div>
+              )}
+              {doctors.length === 0 && patientId !== "__new__" && (
+                <input type="hidden" name="referringDoctorId" value="" />
               )}
             </div>
 
@@ -591,47 +711,59 @@ export function InvoiceBuilder({
               type="submit"
               className="btn"
               style={{ width: "100%" }}
-              disabled={pending || cartTests.length === 0 || !patientId || (patientId === "__new__" && !canRegisterPatient)}
+              disabled={pending || Boolean(state.success) || cartTests.length === 0 || !patientId || (patientId === "__new__" && !canRegisterPatient)}
             >
-              {pending ? "Saving…" : "Complete bill"}
+              {pending ? "Saving…" : state.success ? "Bill saved" : "Complete bill"}
             </button>
+            {state.success && state.invoiceId && !state.receipt && (
+              <a className="workspace-secondary-button" href={`/lab/print/invoice/${state.invoiceId}`} style={{ display: "block", marginTop: 8, textAlign: "center" }}>
+                Open saved invoice
+              </a>
+            )}
           </form>
         </div>
       )}
 
-      {state.success && state.invoiceNumber && receiptOpen && (
+      {state.success && state.invoiceNumber && state.receipt && receiptOpen && (
         <div className="ov" onClick={(e) => { if (e.target === e.currentTarget) setReceiptOpen(false); }}>
           <div className="pap">
-            <h3 style={{ margin: 0 }}>{labMeta?.labName || "LabCore"}</h3>
+            <h3 style={{ margin: 0 }}>{state.receipt.lab.name}</h3>
             <small>
-              {labMeta?.receiptFormat || "Thermal 80mm"} receipt · {state.invoiceNumber} · {new Date().toLocaleDateString()}
+              Receipt · {state.receipt.invoice.no} · {state.receipt.invoice.issuedAt}
             </small>
-            <p>Patient: <b>{selectedPatientLabel}</b></p>
-            {cartTests.length > 0 && (
+            <p>Patient: <b>{state.receipt.patient.name}</b> · {state.receipt.patient.patientId}</p>
+            {state.receipt.items.length > 0 && (
               <div className="w">
                 <table>
                   <thead>
-                    <tr><th>Test</th><th>Price</th></tr>
+                    <tr><th>Test</th><th>Department</th><th>Qty</th><th>Amount</th></tr>
                   </thead>
                   <tbody>
-                    {cartTests.map((t) => (
-                      <tr key={t.id}><td>{t.name}</td><td>{fmt(t.price)}</td></tr>
+                    {state.receipt.items.map((item, index) => (
+                      <tr key={`${item.name}-${index}`}>
+                        <td>{item.name}</td><td>{item.department}</td>
+                        <td>{item.qty}</td><td>{fmt(item.price * item.qty)}</td>
+                      </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
             <p>
-              Total <b>{fmt(total)}</b><br />
-              Paid {fmt(paidNum)}<br />
-              Balance due {fmt(balance)}
+              Subtotal {fmt(state.receipt.totals.subtotal)}<br />
+              Discount {fmt(state.receipt.totals.discount)}<br />
+              Total <b>{fmt(state.receipt.totals.total)}</b><br />
+              Paid {fmt(state.receipt.totals.paid)}<br />
+              Balance due {fmt(state.receipt.totals.balance)}<br />
+              Status <b>{state.receipt.invoice.paymentStatus}</b>
             </p>
-            {labMeta?.receiptFooter && <p><small>{labMeta.receiptFooter}</small></p>}
+            <p><small>{state.receipt.footer.thankYou}</small></p>
             <p className="np" style={{ display: "flex", gap: 8 }}>
               {state.invoiceId && (
                 <a className="btn" href={`/lab/print/invoice/${state.invoiceId}`}>Open print view</a>
               )}
               <button type="button" className="btn" onClick={() => window.print()}>Print</button>
+              <button type="button" className="btn g" onClick={() => router.push("/lab")}>Return to dashboard</button>
               <button type="button" className="btn g" onClick={() => setReceiptOpen(false)}>Close</button>
             </p>
           </div>
@@ -1119,7 +1251,7 @@ export function SampleQueue({
                   <b>{sample.barcode}</b> · {sample.test_name}
                   <br />
                   <small style={{ color: "var(--mut)" }}>
-                    {sample.patient_name} ({sample.patient_code}) · {sample.status.replaceAll("_", " ")}
+                    {sample.patient_name} ({sample.patient_code}) · {sample.status?.replaceAll("_", " ") ?? "Unknown status"}
                   </small>
                   {sample.rejection_reason && (
                     <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--bad)" }}>

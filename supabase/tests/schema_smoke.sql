@@ -15,7 +15,7 @@ begin
     ('service_categories'), ('services'), ('service_packages'), ('service_package_items'),
     ('resources'), ('working_hours'), ('holidays_closures'), ('staff_shifts'),
     ('staff_bookings'), ('appointments'), ('resource_bookings'), ('slot_holds'),
-    ('visits'), ('order_items'), ('samples'), ('patient_code_counters'),
+    ('visits'), ('order_items'), ('samples'), ('sample_code_counters'), ('patient_code_counters'),
     ('invoice_counters'), ('invoices'), ('invoice_items'), ('payments'), ('receipts'),
     ('reports'), ('report_versions'), ('report_reviews'), ('report_publications'),
     ('role_default_page_grants'), ('page_grants'), ('referring_doctors'),
@@ -243,6 +243,33 @@ begin
       and not has_function_privilege('anon', p.oid, 'EXECUTE')
   ) then
     raise exception 'Trusted patient registration function is missing or exposed';
+  end if;
+
+  if to_regprocedure('public.complete_lab_invoice(uuid,uuid,jsonb,uuid,jsonb,numeric,text,numeric,text)') is null
+    or not exists (
+      select 1 from pg_proc p
+      where p.oid = to_regprocedure('public.complete_lab_invoice(uuid,uuid,jsonb,uuid,jsonb,numeric,text,numeric,text)')
+        and p.prosecdef
+        and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+    )
+    or to_regprocedure('public.search_lab_patients(uuid,text)') is null
+    or not exists (
+      select 1 from pg_proc p
+      where p.oid = to_regprocedure('public.search_lab_patients(uuid,text)')
+        and p.prosecdef
+        and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+    )
+    or not exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'services' and column_name = 'sample_type'
+    )
+    or not exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'invoice_items' and column_name = 'department'
+    ) then
+    raise exception 'Atomic billing, patient search, or billing catalog migration is missing or exposed';
   end if;
 
   if not exists (

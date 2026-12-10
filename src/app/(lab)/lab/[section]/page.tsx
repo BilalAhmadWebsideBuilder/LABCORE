@@ -202,7 +202,6 @@ function PageHeading({ section }: { section: ModuleSection }) {
   return (
     <div className="workspace-page-heading">
       <div>
-        <p className="workspace-eyebrow">Laboratory workspace</p>
         <h1>{definition.title}</h1>
         <p className="workspace-page-description">{definition.description}</p>
       </div>
@@ -277,24 +276,20 @@ export default async function WorkspaceSectionPage({
       <div className="workspace-page">
         <PageHeading section={moduleKey} />
         <section className="card">
-          <h3>Help and support</h3>
+          <h3>How the laboratory workflow works</h3>
           <p>
-            Billing creates samples; technicians enter results; the pathologist verifies and publishes;
-            patients see only published reports.
+            Register the patient and select the requested tests in Test Billing. The invoice creates
+            sample work for collection. Staff then process the samples, enter results, and send reports
+            for the required review before publishing them to the patient.
           </p>
           <p>
-            Printing uses your browser’s print dialog. Do not enter real patient information in this demo.
+            Use Invoice History to review balances and request or print invoice copies. Published reports
+            are available through the patient portal.
           </p>
-        </section>
-        <section className="card">
-          <h3>Safe setup checklist</h3>
-          <ul className="workspace-help-list">
-            <li>Apply the numbered SQL migrations in <code>docs/DATABASE.md</code> to a test project first.</li>
-            <li>Use fictional patients and results while validating workflows.</li>
-            <li>Invite staff through Manage users; each invitation receives its own laboratory role and page grants.</li>
-            <li>Reports use one-time-to-share bearer links that expire after 90 days. Treat them like credentials.</li>
-            <li>Before clinical use, configure privacy, result validation, retention, backups, SMTP, and local regulatory controls.</li>
-          </ul>
+          <h3>Need help?</h3>
+          <p>For access, billing, or workflow questions, contact your laboratory administrator.</p>
+          <h3>Keyboard navigation</h3>
+          <p>Use Tab and Shift+Tab to move between controls, Enter to follow links, and Space or Enter to activate buttons.</p>
         </section>
       </div>
     );
@@ -312,11 +307,11 @@ export default async function WorkspaceSectionPage({
       { data: canRegisterPatient, error: registerPermissionError },
     ] = await Promise.all([
       supabase.from("patients").select("id, patient_code, full_name")
-        .eq("lab_id", membership.labId).is("deleted_at", null).order("full_name").limit(500),
-      supabase.from("services").select("id, category_id, code, name, description, price, turnaround_minutes")
+        .eq("lab_id", membership.labId).is("deleted_at", null).order("full_name").limit(20),
+      supabase.from("services").select("id, category_id, code, name, description, price, sample_type, turnaround_minutes")
         .eq("lab_id", membership.labId).eq("active", true).is("deleted_at", null).order("name").limit(500),
       supabase.from("service_categories").select("id, name")
-        .eq("lab_id", membership.labId).is("deleted_at", null).order("sort_order"),
+        .eq("lab_id", membership.labId).order("sort_order"),
       supabase.from("referring_doctors").select("id, full_name")
         .eq("lab_id", membership.labId).is("deleted_at", null).order("full_name").limit(200),
       supabase.from("lab_settings").select("currency").eq("lab_id", membership.labId).maybeSingle(),
@@ -339,6 +334,7 @@ export default async function WorkspaceSectionPage({
       name: t.name,
       price: Number(t.price),
       category: t.category_id ? catNames.get(t.category_id) : undefined,
+      sampleType: t.sample_type ?? undefined,
       tatHours: t.turnaround_minutes ? Math.max(1, Math.round(t.turnaround_minutes / 60)) : undefined,
       description: t.description ?? undefined,
     }));

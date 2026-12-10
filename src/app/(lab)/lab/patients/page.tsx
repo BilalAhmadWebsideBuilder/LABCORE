@@ -101,7 +101,6 @@ export default async function PatientsPage() {
     <div className="workspace-page">
       <div className="workspace-page-heading">
         <div>
-          <p className="workspace-eyebrow">Laboratory records</p>
           <h1>Patients</h1>
           <p className="workspace-page-description">
             Search and manage patient records for this laboratory only.

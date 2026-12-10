@@ -74,7 +74,6 @@ export default async function TestsPage() {
     <div className="workspace-page">
       <div className="workspace-page-heading">
         <div>
-          <p className="workspace-eyebrow">Laboratory setup</p>
           <h1>Tests catalog</h1>
           <p className="workspace-page-description">Maintain this laboratory’s departments, tests, and service pricing.</p>
         </div>
