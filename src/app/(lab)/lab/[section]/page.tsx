@@ -150,6 +150,19 @@ const moduleDefinitions = {
 } as const;
 
 type ModuleSection = keyof typeof moduleDefinitions;
+type SampleBoardRow = {
+  sample_id: string;
+  barcode: string;
+  sample_status: string;
+  rejection_reason: string | null;
+  order_item_id: string;
+  assigned_technician_id: string | null;
+  assigned_doctor_id: string | null;
+  order_status: string;
+  patient_name: string;
+  patient_code: string;
+  test_name: string;
+};
 
 async function checkPermission(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
@@ -295,10 +308,12 @@ export default async function WorkspaceSectionPage({
       { data: doctors, error: doctorsError },
       { data: labSettings, error: settingsError },
       { data: labRow, error: labError },
+      { data: canDiscount, error: discountPermissionError },
+      { data: canRegisterPatient, error: registerPermissionError },
     ] = await Promise.all([
       supabase.from("patients").select("id, patient_code, full_name")
         .eq("lab_id", membership.labId).is("deleted_at", null).order("full_name").limit(500),
-      supabase.from("services").select("id, category_id, code, name, price, service_type, turnaround_minutes")
+      supabase.from("services").select("id, category_id, code, name, description, price, turnaround_minutes")
         .eq("lab_id", membership.labId).eq("active", true).is("deleted_at", null).order("name").limit(500),
       supabase.from("service_categories").select("id, name")
         .eq("lab_id", membership.labId).is("deleted_at", null).order("sort_order"),
@@ -307,8 +322,11 @@ export default async function WorkspaceSectionPage({
       supabase.from("lab_settings").select("currency").eq("lab_id", membership.labId).maybeSingle(),
       supabase.from("labs").select("name, address, phone, receipt_format, receipt_footer")
         .eq("id", membership.labId).maybeSingle(),
+      checkPermission(supabase, membership.labId, "billing.discount"),
+      checkPermission(supabase, membership.labId, "patients.write"),
     ]);
-    const error = patientsError ?? testsError ?? categoriesError ?? doctorsError ?? settingsError ?? labError;
+    const error = patientsError ?? testsError ?? categoriesError ?? doctorsError ?? settingsError ??
+      labError ?? discountPermissionError ?? registerPermissionError;
     if (error) return setupNotice(error);
     const catNames = new Map((categories ?? []).map((c) => [c.id, c.name]));
     const patientOptions: PatientChoice[] = (patients ?? []).map((patient) => ({
@@ -320,9 +338,9 @@ export default async function WorkspaceSectionPage({
       code: t.code,
       name: t.name,
       price: Number(t.price),
-      category: t.category_id ? catNames.get(t.category_id) ?? "Lab" : "Lab",
-      sampleType: t.service_type || "Blood",
-      tatHours: t.turnaround_minutes ? Math.max(1, Math.round(t.turnaround_minutes / 60)) : 4,
+      category: t.category_id ? catNames.get(t.category_id) : undefined,
+      tatHours: t.turnaround_minutes ? Math.max(1, Math.round(t.turnaround_minutes / 60)) : undefined,
+      description: t.description ?? undefined,
     }));
     return (
       <div className="workspace-page">
@@ -340,6 +358,8 @@ export default async function WorkspaceSectionPage({
             receiptFormat: labRow?.receipt_format ?? "thermal_80mm",
             receiptFooter: labRow?.receipt_footer ?? "",
           }}
+          canDiscount={canDiscount === true}
+          canRegisterPatient={canRegisterPatient === true}
         />
       </div>
     );
@@ -469,6 +489,19 @@ export default async function WorkspaceSectionPage({
     ]);
     const error = sampleError ?? updateError ?? assignError;
     if (error) return setupNotice(error);
+    const samples: SampleRow[] = (sampleRows ?? []).map((sample: SampleBoardRow) => ({
+      id: sample.sample_id,
+      barcode: sample.barcode,
+      status: sample.sample_status,
+      rejection_reason: sample.rejection_reason,
+      order_item_id: sample.order_item_id,
+      assigned_technician_id: sample.assigned_technician_id,
+      assigned_doctor_id: sample.assigned_doctor_id,
+      order_status: sample.order_status,
+      patient_name: sample.patient_name,
+      patient_code: sample.patient_code,
+      test_name: sample.test_name,
+    }));
     let assignableStaff: StaffRow[] = [];
     if (canAssign) {
       const { data: staff, error: staffError } = await supabase.rpc("get_lab_staff_access", {
@@ -481,7 +514,7 @@ export default async function WorkspaceSectionPage({
       <div className="workspace-page">
         <PageHeading section={moduleKey} />
         <SampleQueue
-          samples={(sampleRows ?? []) as SampleRow[]}
+          samples={samples}
           assignableStaff={assignableStaff}
           canAssign={canAssign === true}
           canUpdate={canUpdate === true}

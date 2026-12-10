@@ -73,10 +73,12 @@ export async function createLabInvoice(
       fullName: z.string().trim().min(2).max(120),
       phone: z.string().trim().min(5).max(32),
       gender: z.enum(["", "female", "male", "other", "prefer_not_to_say"]).optional(),
+      dateOfBirth: z.union([z.literal(""), z.iso.date()]).optional(),
     }).safeParse({
       fullName: formData.get("newPatientName"),
       phone: formData.get("newPatientPhone"),
       gender: formData.get("newPatientGender") || "",
+      dateOfBirth: formData.get("newPatientDateOfBirth") || "",
     });
     if (!newPatientParsed.success) {
       return { ...emptyState, error: "Enter the new patient's full name and phone." };
@@ -85,7 +87,7 @@ export async function createLabInvoice(
       p_lab_id: membership.labId,
       p_full_name: newPatientParsed.data.fullName,
       p_phone: newPatientParsed.data.phone,
-      p_date_of_birth: null,
+      p_date_of_birth: newPatientParsed.data.dateOfBirth || null,
       p_gender: newPatientParsed.data.gender || null,
       p_emergency_contact: null,
     });

@@ -65,6 +65,7 @@ export type TestChoice = {
   category?: string;
   sampleType?: string;
   tatHours?: number;
+  description?: string;
 };
 export type DoctorChoice = { id: string; full_name: string };
 export type LabReceiptMeta = {
@@ -245,12 +246,16 @@ export function InvoiceBuilder({
   categories = [],
   doctors = [],
   labMeta,
+  canDiscount,
+  canRegisterPatient,
 }: {
   patients: PatientChoice[];
   tests: TestChoice[];
   categories?: string[];
   doctors?: DoctorChoice[];
   labMeta?: LabReceiptMeta;
+  canDiscount: boolean;
+  canRegisterPatient: boolean;
 }) {
   const [state, action, pending] = useActionState(createLabInvoice, emptyWorkflow);
   const [search, setSearch] = useState("");
@@ -258,11 +263,13 @@ export function InvoiceBuilder({
   const [sampleFilter, setSampleFilter] = useState("All");
   const [sortBy, setSortBy] = useState<"name" | "price" | "tat">("name");
   const [cartIds, setCartIds] = useState<string[]>([]);
-  const [patientId, setPatientId] = useState(patients[0]?.id ?? "__new__");
+  const [patientId, setPatientId] = useState(patients[0]?.id ?? (canRegisterPatient ? "__new__" : ""));
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
+  const [newDateOfBirth, setNewDateOfBirth] = useState("");
   const [newGender, setNewGender] = useState("male");
   const [discount, setDiscount] = useState(0);
+  const [discountReason, setDiscountReason] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [amountPaid, setAmountPaid] = useState("");
   const [referredBy, setReferredBy] = useState("");
@@ -274,6 +281,7 @@ export function InvoiceBuilder({
   const deptList = categories.length
     ? categories
     : Array.from(new Set(tests.map((t) => t.category).filter(Boolean))) as string[];
+  const sampleTypes = Array.from(new Set(tests.map((t) => t.sampleType).filter(Boolean))) as string[];
 
   const filteredTests = tests
     .filter((t) => {
@@ -292,6 +300,13 @@ export function InvoiceBuilder({
   const cartTests = cartIds
     .map((id) => tests.find((t) => t.id === id))
     .filter((t): t is TestChoice => Boolean(t));
+  const testGroups = Array.from(
+    filteredTests.reduce((groups, test) => {
+      const department = test.category || "Uncategorized";
+      groups.set(department, [...(groups.get(department) ?? []), test]);
+      return groups;
+    }, new Map<string, TestChoice[]>()),
+  );
 
   const subtotal = cartTests.reduce((sum, t) => sum + Number(t.price), 0);
   const total = Math.max(0, subtotal - (Number(discount) || 0));
@@ -328,7 +343,7 @@ export function InvoiceBuilder({
                 onChange={(e) => setSampleFilter(e.target.value)}
                 aria-label="Filter by sample type"
               >
-                {["All", "Blood", "Urine", "Stool", "Serum", "Swab"].map((s) => (
+                {["All", ...sampleTypes].map((s) => (
                   <option key={s} value={s}>
                     {s === "All" ? "All sample types" : s}
                   </option>
@@ -359,50 +374,61 @@ export function InvoiceBuilder({
               ))}
             </div>
 
-            <div className="tg">
-              {filteredTests.length === 0 ? (
-                <div className="em">No tests match this search.</div>
-              ) : (
-                filteredTests.map((t) => {
-                  const inCart = cartIds.includes(t.id);
-                  return (
-                    <button
-                      type="button"
-                      key={t.id}
-                      className={`tc${inCart ? " in" : ""}`}
-                      onClick={() => toggleTest(t.id)}
-                    >
-                      <div>
-                        <b>{t.name}</b>
-                        <br />
-                        <small style={{ color: "var(--mut)" }}>
-                          {t.code} · {t.category || "Lab"} · {t.sampleType || "Blood"}
-                        </small>
-                      </div>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
-                        <b>{fmt(t.price)}</b>
-                        <span className={`bd${inCart ? "" : " w"}`}>
-                          {inCart ? "✓ Added" : `${t.tatHours ?? 4} h`}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
+            {filteredTests.length === 0 ? (
+              <div className="em">No tests match this search.</div>
+            ) : testGroups.map(([department, departmentTests]) => (
+              <section key={department} className="invoice-test-group">
+                {selectedCat === "All" && <h3 className="invoice-department-heading">{department}</h3>}
+                <div className="tg">
+                  {departmentTests.map((t) => {
+                    const inCart = cartIds.includes(t.id);
+                    return (
+                      <button
+                        type="button"
+                        key={t.id}
+                        className={`tc${inCart ? " in" : ""}`}
+                        onClick={() => toggleTest(t.id)}
+                      >
+                        <div>
+                          <b>{t.name}</b>
+                          <br />
+                          <small style={{ color: "var(--mut)" }}>
+                            {t.code}{t.sampleType ? ` · ${t.sampleType}` : ""}
+                          </small>
+                          {t.description && <span className="invoice-test-description">{t.description}</span>}
+                        </div>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
+                          <b>{fmt(t.price)}</b>
+                          <span className={`bd${inCart ? "" : " w"}`}>
+                            {inCart ? "✓ Added" : t.tatHours ? `${t.tatHours} h` : "TAT not set"}
+                          </span>
+                        </div>
+                        <span className="invoice-add-label">{inCart ? "✓ In cart" : "＋ Add to Cart"}</span>
+                      </button>
+                    );
+                    })}
+                </div>
+              </section>
+            ))}
           </div>
 
           <form action={action} className="card cart" onSubmit={() => setReceiptOpen(true)}>
             <h3>🛒 Cart</h3>
             <ActionMessage state={state} />
             <label htmlFor="bp">Patient</label>
+            {!canRegisterPatient && (
+              <p className="workspace-form-note">You do not have permission to register new patients.</p>
+            )}
             <select
               id="bp"
               name="patientId"
               value={patientId}
               onChange={(e) => setPatientId(e.target.value)}
             >
-              <option value="__new__">＋ New patient</option>
+              {!canRegisterPatient && patients.length === 0 && (
+                <option value="" disabled>No patients available</option>
+              )}
+              {canRegisterPatient && <option value="__new__">＋ New patient</option>}
               {patients.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.label}
@@ -410,7 +436,7 @@ export function InvoiceBuilder({
               ))}
             </select>
 
-            {patientId === "__new__" && (
+            {patientId === "__new__" && canRegisterPatient && (
               <div className="fg" style={{ margin: "8px 0" }}>
                 <div className="full">
                   <label>Full name *</label>
@@ -442,6 +468,16 @@ export function InvoiceBuilder({
                     <option value="other">Other</option>
                   </select>
                 </div>
+                <div className="full">
+                  <label htmlFor="new-patient-dob">Date of birth</label>
+                  <input
+                    id="new-patient-dob"
+                    name="newPatientDateOfBirth"
+                    type="date"
+                    value={newDateOfBirth}
+                    onChange={(e) => setNewDateOfBirth(e.target.value)}
+                  />
+                </div>
               </div>
             )}
 
@@ -449,40 +485,30 @@ export function InvoiceBuilder({
               <input key={id} type="hidden" name="serviceIds" value={id} />
             ))}
             <input type="hidden" name="initialPayment" value={paidNum} />
-            <input type="hidden" name="discountReason" value={referredBy ? `Ref: ${referredBy}` : ""} />
+            <input type="hidden" name="discountReason" value={discountReason} />
 
             <div style={{ margin: "10px 0" }}>
               {cartTests.length === 0 ? (
                 <div className="em">No tests yet. Tap a test to add it.</div>
               ) : (
-                <div className="w">
-                  <table style={{ minWidth: 0 }}>
-                    <thead>
-                      <tr>
-                        <th>Test</th>
-                        <th>Price</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {cartTests.map((t) => (
-                        <tr key={t.id}>
-                          <td>{t.name}</td>
-                          <td>{fmt(t.price)}</td>
-                          <td>
-                            <button
-                              type="button"
-                              className="btn g s ib"
-                              aria-label="Remove"
-                              onClick={() => toggleTest(t.id)}
-                            >
-                              ✕
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="invoice-cart-lines">
+                  {cartTests.map((t) => (
+                    <div className="invoice-cart-line" key={t.id}>
+                      <div className="invoice-cart-line-copy">
+                        <b>{t.name}</b>
+                        <small>{t.category || "Uncategorized"}{t.tatHours ? ` · ${t.tatHours} h` : ""}</small>
+                      </div>
+                      <b className="invoice-cart-line-price">{fmt(t.price)}</b>
+                      <button
+                        type="button"
+                        className="btn g s ib"
+                        aria-label={`Remove ${t.name}`}
+                        onClick={() => toggleTest(t.id)}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -496,9 +522,22 @@ export function InvoiceBuilder({
                   min="0"
                   step="0.01"
                   value={discount || ""}
+                  disabled={!canDiscount}
                   onChange={(e) => setDiscount(Number(e.target.value) || 0)}
                 />
               </div>
+              {canDiscount && discount > 0 && (
+                <div className="full">
+                  <label htmlFor="discount-reason">Discount reason *</label>
+                  <input
+                    id="discount-reason"
+                    value={discountReason}
+                    onChange={(e) => setDiscountReason(e.target.value)}
+                    maxLength={240}
+                    required
+                  />
+                </div>
+              )}
               <div>
                 <label>Payment</label>
                 <select
@@ -541,11 +580,19 @@ export function InvoiceBuilder({
 
             <div className="sm" style={{ margin: "10px 0" }}>
               <p><span>Subtotal</span><b>{fmt(subtotal)}</b></p>
+              <p><span>Discount</span><b>− {fmt(Math.min(subtotal, Math.max(0, discount)))}</b></p>
               <p><span>Total after discount</span><b>{fmt(total)}</b></p>
+              <p><span>Paid</span><b>{fmt(paidNum)}</b></p>
               <p><span>Balance due</span><b>{fmt(balance)}</b></p>
+              <p><span>Payment status</span><b>{balance === 0 && total > 0 ? "Paid" : paidNum > 0 ? "Partially Paid" : "Unpaid"}</b></p>
             </div>
 
-            <button type="submit" className="btn" style={{ width: "100%" }} disabled={pending || cartTests.length === 0}>
+            <button
+              type="submit"
+              className="btn"
+              style={{ width: "100%" }}
+              disabled={pending || cartTests.length === 0 || !patientId || (patientId === "__new__" && !canRegisterPatient)}
+            >
               {pending ? "Saving…" : "Complete bill"}
             </button>
           </form>
