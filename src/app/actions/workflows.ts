@@ -20,10 +20,13 @@ export type WorkflowActionState = {
 
 export type InvoiceReceiptData = {
   lab: { name: string; address: string; city: string; phone: string; email: string; logoPath: string | null };
-  invoice: { no: string; issuedAt: string; paymentMethod: string; paymentStatus: string; cashier: string };
+  invoice: {
+    no: string; issuedAt: string; paymentMethod: string;
+    paymentStatus: "Paid" | "Partially Paid" | "Unpaid"; cashier: string;
+  };
   patient: {
     name: string; patientId: string; age: string; gender: string; phone: string;
-    address: string; referredBy: string; category: string; registeredAt: string;
+    address: string; referredBy: string; category: "Walk-in" | "Referred"; registeredAt: string;
   };
   items: Array<{ name: string; department: string; qty: number; price: number; eta: string }>;
   totals: { subtotal: number; discount: number; total: number; paid: number; balance: number };
@@ -38,12 +41,12 @@ const invoiceReceiptSchema = z.object({
   }),
   invoice: z.object({
     no: z.string(), issuedAt: z.string(), paymentMethod: z.string(),
-    paymentStatus: z.string(), cashier: z.string(),
+    paymentStatus: z.enum(["Paid", "Partially Paid", "Unpaid"]), cashier: z.string(),
   }),
   patient: z.object({
     name: z.string(), patientId: z.string(), age: z.string(), gender: z.string(),
     phone: z.string(), address: z.string(), referredBy: z.string(),
-    category: z.string(), registeredAt: z.string(),
+    category: z.enum(["Walk-in", "Referred"]), registeredAt: z.string(),
   }),
   items: z.array(z.object({
     name: z.string(), department: z.string(), qty: z.number(),

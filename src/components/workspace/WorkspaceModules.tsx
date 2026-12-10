@@ -4,6 +4,13 @@ import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CrudTableModal, type CrudField, type CrudRow } from "@/components/crud/CrudTableModal";
 import {
+  printReceipt,
+  Receipt,
+  type ReceiptData,
+  type ReceiptFormat,
+  type ReceiptTemplateId,
+} from "@/components/billing/ReceiptTemplates";
+import {
   createPrintRequest,
   inviteLabStaff,
   loadLabDemoData,
@@ -361,6 +368,25 @@ export function InvoiceBuilder({
       ? newName || "Walk-in patient"
       : patientResults.find((patient) => patient.id === patientId)?.label ??
         patients.find((patient) => patient.id === patientId)?.label ?? patientSearch;
+  const receiptTemplate: ReceiptTemplateId =
+    labMeta?.receiptFormat === "a4_lab_memo" ? "invoice" : "thermal";
+  const receiptFormats: ReceiptFormat[] =
+    receiptTemplate === "invoice" ? ["a4"] : ["thermal80"];
+  const receiptData: ReceiptData | null = state.receipt ? {
+    lab: {
+      name: state.receipt.lab.name,
+      address: state.receipt.lab.address,
+      city: state.receipt.lab.city,
+      phone: state.receipt.lab.phone,
+      email: state.receipt.lab.email,
+    },
+    invoice: state.receipt.invoice,
+    patient: state.receipt.patient,
+    items: state.receipt.items,
+    totals: state.receipt.totals,
+    currency: state.receipt.currency,
+    footer: state.receipt.footer,
+  } : null;
 
   return (
     <>
@@ -726,46 +752,21 @@ export function InvoiceBuilder({
 
       {state.success && state.invoiceNumber && state.receipt && receiptOpen && (
         <div className="ov" onClick={(e) => { if (e.target === e.currentTarget) setReceiptOpen(false); }}>
-          <div className="pap">
-            <h3 style={{ margin: 0 }}>{state.receipt.lab.name}</h3>
-            <small>
-              Receipt · {state.receipt.invoice.no} · {state.receipt.invoice.issuedAt}
-            </small>
-            <p>Patient: <b>{state.receipt.patient.name}</b> · {state.receipt.patient.patientId}</p>
-            {state.receipt.items.length > 0 && (
-              <div className="w">
-                <table>
-                  <thead>
-                    <tr><th>Test</th><th>Department</th><th>Qty</th><th>Amount</th></tr>
-                  </thead>
-                  <tbody>
-                    {state.receipt.items.map((item, index) => (
-                      <tr key={`${item.name}-${index}`}>
-                        <td>{item.name}</td><td>{item.department}</td>
-                        <td>{item.qty}</td><td>{fmt(item.price * item.qty)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <p>
-              Subtotal {fmt(state.receipt.totals.subtotal)}<br />
-              Discount {fmt(state.receipt.totals.discount)}<br />
-              Total <b>{fmt(state.receipt.totals.total)}</b><br />
-              Paid {fmt(state.receipt.totals.paid)}<br />
-              Balance due {fmt(state.receipt.totals.balance)}<br />
-              Status <b>{state.receipt.invoice.paymentStatus}</b>
-            </p>
-            <p><small>{state.receipt.footer.thankYou}</small></p>
-            <p className="np" style={{ display: "flex", gap: 8 }}>
+          <div className="pap fm">
+            <h3 style={{ margin: "0 0 12px" }}>Receipt preview</h3>
+            {receiptData && <Receipt template={receiptTemplate} data={receiptData} />}
+            <div className="np" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+              {receiptFormats.map((format) => (
+                <button key={format} type="button" className="btn" onClick={() => printReceipt(format)}>
+                  Print {format === "a4" ? "A4" : "80mm"}
+                </button>
+              ))}
               {state.invoiceId && (
-                <a className="btn" href={`/lab/print/invoice/${state.invoiceId}`}>Open print view</a>
+                <a className="btn g" href={`/lab/print/invoice/${state.invoiceId}`}>Open print view</a>
               )}
-              <button type="button" className="btn" onClick={() => window.print()}>Print</button>
               <button type="button" className="btn g" onClick={() => router.push("/lab")}>Return to dashboard</button>
               <button type="button" className="btn g" onClick={() => setReceiptOpen(false)}>Close</button>
-            </p>
+            </div>
           </div>
         </div>
       )}
