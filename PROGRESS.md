@@ -2,40 +2,41 @@
 
 ## Evidence-based repair follow-up
 
-The phase checklist below is pre-existing project documentation, not evidence that the supplied screenshot-based acceptance checks passed. This pass updated billing UI/actions and a new local migration, plus directly related shared headings/help/card spacing. Lint, typecheck and production build pass; no authenticated screenshots or database verification are available yet.
+The phase checklist below is pre-existing project documentation, not evidence that screenshot acceptance checks passed. The current branch contains billing, sample-board, financial-summary, receipt-settings, reagent and dashboard/analytics changes. No authenticated screenshots or database verification are available.
 
 | Finding | Current status | Evidence from this pass |
 |---|---|---|
 | B1 | SEEN IN CODE ONLY | Desktop checkout now has its own viewport-bounded scroll; mobile resets it to normal flow. No authenticated screenshot. |
 | B2 | SEEN IN CODE ONLY | Cart has quantity controls and separated price/quantity/remove columns; quantity-aware invoicing is implemented in the new RPC migration but has not been applied or exercised. No screenshot. |
 | B3 | SEEN IN CODE ONLY | Billing starts with 20 patient choices and uses debounced server-side search; inline registration captures DOB, gender, email, address, category, referring doctor and clinical notes in the atomic billing migration. No database/browser verification. |
-| B4 | PARTIAL | Department headings, explicit Add to Cart labels, quantity controls, discount permission checks, payment status, and the supplied thermal/A4 receipt templates are integrated with server-returned invoice data. Receipt Settings still do not control the template/formats, and the new RPC has not run. |
-| B5 | PARTIAL | Billing reads a `services.sample_type` field and no longer substitutes `service_type` or a fabricated four-hour TAT. The schema migration is unapplied; catalog records have not been corrected or verified. |
+| B4 | PARTIAL | Department headings, Add to Cart labels, quantity controls, discount checks, payment status, and thermal/A4 receipt templates are in code. Receipt settings are not wired into receipt-format authorization; the RPC has not run. |
+| B5 | PARTIAL | Billing reads `services.sample_type` and actual turnaround data. The migration is unapplied and catalog records are not verified. |
 | B6 | NOT VERIFIED | Search/filter controls remain; mobile and full-width control appearance were not visually checked. |
-| B7 | NOT DONE | The supplied 43-test demo dataset was not integrated. |
-| N1-N5 | NOT DONE | Financial aggregation, department revenue, date/currency consistency and cross-screen tests were not changed. |
-| S1-S4 | NOT DONE | Sample board redesign, short codes, valid forward transitions and rejection dialog were not changed in this pass. |
-| I1-I4 | NOT DONE | Protected lab identity and structured receipt settings were not implemented. |
-| D1-D4 | NOT DONE | Dashboard and analytics layout/data corrections were not implemented. |
-| U1-U3 | NOT DONE | Permission matrix, staff email/invite investigation and role label changes were not implemented. |
-| R1 | NOT DONE | Reagent opening/adjustment stock actions were not implemented. |
-| P1-P2 | NOT DONE | Patient profile and invoice history corrections were not implemented. |
+| B7 | PARTIAL | The supplied 43-test/14-patient demo data module is copied to `src/lib/demo-data.ts`; the loader still does not consume it. |
+| N1-N5 | SEEN IN CODE ONLY | Financial summary is shared across dashboard, analytics, patients and invoice history. Today’s collection is separate from range revenue; currency/date formatting and a focused SQL test are present. DB and cross-screen assertions are blocked. |
+| S1-S4 | SEEN IN CODE ONLY | Compact sample cards, filters, assignment/rejection UI and forward workflow are implemented with migration 022. DB and visual checks are blocked. |
+| I1-I4 | SEEN IN CODE ONLY | Read-only identity UI, LabCore fallback, three receipt previews/settings, direct-update RLS policy, trigger and developer-only logo RPC are implemented across migrations 025/027. Not applied or browser-verified. |
+| D1-D4 | PARTIAL | Dashboard has a four-column desktop stat grid and recent invoice table sizing; the three charts moved to Analytics with a pipeline RPC. Demo stock data is not connected and screenshots are blocked. |
+| U1-U3 | NOT DONE | The supplied permission model is copied to `src/lib/permissions.ts` but not integrated; staff email/pending invite investigation remains. |
+| R1 | SEEN IN CODE ONLY | Opening quantity and receive/adjust actions are implemented with migration 024. DB/browser verification is blocked. |
+| P1-P2 | PARTIAL | Patient balances are shared-summary based; full patient profile fields and invoice-history interaction/layout remain incomplete. |
 | X1 | SEEN IN CODE ONLY | Removed shared “Laboratory workspace”/section eyebrow text and the header subtitle; no screenshot. |
 | X2 | SEEN IN CODE ONLY | Added shared card padding; no visual verification. |
 | X3 | SEEN IN CODE ONLY | Replaced developer/demo-oriented Help content with customer-facing workflow and support guidance; no screenshot. |
-| X4-X5 | NOT DONE | Bell data and sidebar footer findings remain. |
+| X4 | SEEN IN CODE ONLY | Bell queries stock, pending sample, report and print-request counts only when the corresponding permission is held. No authenticated check. |
+| X5 | NOT DONE | Sidebar footer still needs visual inspection. |
 | X6 | SEEN IN CODE ONLY | Added a title to the workspace loading state; no screenshot. |
 | Sample status runtime error | SEEN IN CODE ONLY | The route maps the RPC's `sample_status`; the component also displays `Unknown status` rather than throwing if the value is absent. TypeScript/build pass, but authenticated sample-route verification remains unavailable. |
 
 Validation:
 
-- `npm run lint` — passed with 0 errors and 5 warnings (2 unused action-state parameters; 3 `<img>` optimization warnings, including the supplied receipt templates).
-- `npm run typecheck` — passed after receipt template integration.
-- `npm run build` — passed after receipt template integration.
-- `git diff --check` — passed.
-- `npm test` — not rerun for the new migration. Local Supabase reset/start could not create Postgres; the CLI attempted to resolve `public.ecr.aws/supabase/postgrest:v17.1`, which is unavailable. No hosted database was used.
+- `npm run lint` — passed, 0 errors and 6 warnings (4 unused action-state parameters; 2 `<img>` optimization warnings).
+- `npm run typecheck` — passed after shell notification and identity migration changes.
+- `npm run build` — passed after shell notification changes.
+- `git diff --check` — passed after shell notification and identity migration changes.
+- `npm test` — blocked: local PostgreSQL connection to `127.0.0.1:54322` refused. `npx supabase status` and `docker ps` report Docker Desktop Linux engine pipe missing. No hosted database was used.
 - Browser visual/functional checks — not completed; authenticated screenshots and the billing acceptance flow remain unverified.
-- Database migration/RPC checks — not run; `202612100021_complete_billing.sql` is present but unapplied.
+- Database migration/RPC checks — not run; migrations 021–027 are unverified and unapplied.
 
 ## Phases Overview
 
