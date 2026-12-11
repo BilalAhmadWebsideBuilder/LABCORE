@@ -280,6 +280,10 @@ export async function updateLabAndAdminAction(
   const name = String(formData.get("name") ?? "").trim();
   const currency = String(formData.get("currency") ?? "PKR").trim().toUpperCase();
   const timezone = String(formData.get("timezone") ?? "Asia/Karachi").trim();
+  const city = String(formData.get("city") ?? "").trim();
+  const phone = String(formData.get("phone") ?? "").trim();
+  const labEmail = String(formData.get("email") ?? "").trim().toLowerCase();
+  const address = String(formData.get("address") ?? "").trim();
   const adminUserId = String(formData.get("adminUserId") ?? "").trim() || null;
   const adminName = String(formData.get("adminName") ?? "").trim() || null;
   const adminEmail = String(formData.get("adminEmail") ?? "").trim().toLowerCase();
@@ -295,6 +299,10 @@ export async function updateLabAndAdminAction(
   }
   if (!/^[A-Z]{3}$/.test(currency)) {
     return { error: "Currency must be a 3-letter code.", success: null };
+  }
+  if (city.length > 80 || phone.length > 32 || address.length > 240 ||
+    (labEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(labEmail))) {
+    return { error: "Laboratory contact details are invalid.", success: null };
   }
   if (newPassword && newPassword.length < 8) {
     return { error: "New password must be at least 8 characters.", success: null };
@@ -339,6 +347,10 @@ export async function updateLabAndAdminAction(
     p_admin_user_id: adminUserId,
     p_admin_name: adminName,
     p_page_keys: adminUserId ? pageKeys : null,
+    p_city: city || null,
+    p_phone: phone || null,
+    p_email: labEmail || null,
+    p_address: address || null,
   });
 
   if (error) {

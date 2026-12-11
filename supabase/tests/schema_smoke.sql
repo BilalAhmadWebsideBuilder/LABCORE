@@ -272,6 +272,14 @@ begin
     raise exception 'Atomic billing, patient search, or billing catalog migration is missing or exposed';
   end if;
 
+  if to_regprocedure('public.get_lab_sample_board(uuid)') is null
+    or pg_get_function_result('public.get_lab_sample_board(uuid)'::regprocedure) not ilike '%collected_at%'
+    or pg_get_function_result('public.get_lab_sample_board(uuid)'::regprocedure) not ilike '%technician_name%'
+    or pg_get_functiondef('public.update_order_item_status(uuid,uuid,text)'::regprocedure)
+      not ilike '%awaiting_doctor_review%' then
+    raise exception 'Compact sample-board fields or forward processing transitions are missing';
+  end if;
+
   if not exists (
     select 1 from pg_proc p
     join pg_namespace n on n.oid = p.pronamespace
@@ -405,6 +413,17 @@ begin
       and not has_function_privilege('anon', p.oid, 'EXECUTE')
   ) then
     raise exception 'Inventory movement RPCs are missing or exposed';
+  end if;
+
+  if to_regprocedure('public.lab_financial_summary(uuid,date,date)') is null
+    or not exists (
+      select 1 from pg_proc p
+      where p.oid = to_regprocedure('public.lab_financial_summary(uuid,date,date)')
+        and p.prosecdef
+        and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+    ) then
+    raise exception 'Shared financial summary RPC is missing or improperly exposed';
   end if;
 
   if not exists (

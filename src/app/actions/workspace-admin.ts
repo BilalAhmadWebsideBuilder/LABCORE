@@ -104,64 +104,66 @@ export async function restoreLabItem(
 
 export async function saveLabSettings(
   _previousState: AdminActionState,
+  _formData: FormData,
+): Promise<AdminActionState> {
+  return {
+    ...emptyState,
+    error: "Laboratory identity is protected. Contact a platform developer to request a change.",
+  };
+}
+
+export async function saveLabReceiptSettings(
+  _previousState: AdminActionState,
   formData: FormData,
 ): Promise<AdminActionState> {
   const parsed = z.object({
-    name: z.string().trim().min(2).max(120),
-    city: z.string().trim().max(80),
-    phone: z.string().trim().max(32),
-    email: z.union([z.literal(""), z.email()]),
-    address: z.string().trim().max(240),
-    currency: z.string().regex(/^[A-Z]{3}$/),
-    timezone: z.string().trim().min(1).max(80),
-    receiptFormat: z.enum(["thermal_80mm", "a4_lab_memo"]),
-    receiptFooter: z.string().trim().max(500),
+    template: z.enum(["thermal", "invoice", "fullpage"]),
+    formats: z.array(z.enum(["thermal80", "a5", "a4"])).min(1).max(3),
+    terms: z.array(z.string().trim().min(1).max(240)).max(10),
+    instructions: z.string().trim().max(1000),
+    thankYou: z.string().trim().min(1).max(240),
+    signatoryName: z.string().trim().max(120),
+    signatoryTitle: z.string().trim().max(120),
   }).safeParse({
-    name: formData.get("name"),
-    city: formData.get("city") || "",
-    phone: formData.get("phone") || "",
-    email: formData.get("email") || "",
-    address: formData.get("address") || "",
-    currency: formData.get("currency"),
-    timezone: formData.get("timezone"),
-    receiptFormat: formData.get("receiptFormat"),
-    receiptFooter: formData.get("receiptFooter") || "",
+    template: formData.get("template"),
+    formats: formData.getAll("allowedFormats"),
+    terms: String(formData.get("terms") ?? "")
+      .split(/\r?\n/)
+      .map((term) => term.trim())
+      .filter(Boolean),
+    instructions: formData.get("instructions") || "",
+    thankYou: formData.get("thankYou"),
+    signatoryName: formData.get("signatoryName") || "",
+    signatoryTitle: formData.get("signatoryTitle") || "",
   });
-  if (!parsed.success) return { ...emptyState, error: parsed.error.issues[0]?.message ?? "Check settings." };
-  const membership = await requireMembership(["lab_admin"]);
+  if (!parsed.success) {
+    return { ...emptyState, error: parsed.error.issues[0]?.message ?? "Check receipt settings." };
+  }
+  const membership = await requireMembership(workspaceRoles);
   const supabase = await createSupabaseServerClient();
   const { data: allowed, error: permissionError } = await supabase.rpc("has_lab_permission", {
     target_lab: membership.labId,
     target_permission: "settings.manage",
   });
   if (permissionError) return { ...emptyState, error: message(permissionError) };
-  if (!allowed) return { ...emptyState, error: "Your role cannot change laboratory settings." };
-  const { error } = await supabase.rpc("save_lab_settings", {
+  if (!allowed) return { ...emptyState, error: "Your role cannot change receipt settings." };
+  const { error } = await supabase.rpc("save_lab_receipt_settings", {
     p_lab_id: membership.labId,
-    p_name: parsed.data.name,
-    p_city: parsed.data.city,
-    p_phone: parsed.data.phone,
-    p_email: parsed.data.email || null,
-    p_address: parsed.data.address,
-    p_currency: parsed.data.currency,
-    p_timezone: parsed.data.timezone,
-    p_receipt_format: parsed.data.receiptFormat,
-    p_receipt_footer: parsed.data.receiptFooter,
+    p_template_id: parsed.data.template,
+    p_allowed_formats: parsed.data.formats,
+    p_terms: parsed.data.terms,
+    p_instructions: parsed.data.instructions || null,
+    p_thank_you: parsed.data.thankYou,
+    p_signatory_name: parsed.data.signatoryName || null,
+    p_signatory_title: parsed.data.signatoryTitle || null,
   });
   if (error) {
-    console.error("Could not save laboratory settings:", error);
+    console.error("Could not save receipt settings:", error);
     return { ...emptyState, error: message(error) };
   }
-  const logoDataUrl = formData.get("logoDataUrl");
-  if (typeof logoDataUrl === "string" && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logoDataUrl) && logoDataUrl.length <= 700_000) {
-    await supabase.rpc("set_lab_logo_by_admin", {
-      p_lab_id: membership.labId,
-      p_logo_path: logoDataUrl,
-    });
-  }
   revalidatePath("/lab/settings");
-  revalidatePath("/lab");
-  return { ...emptyState, success: "Laboratory settings saved." };
+  revalidatePath("/lab/test-billing");
+  return { ...emptyState, success: "Receipt settings saved." };
 }
 
 export async function saveRetentionPolicy(

@@ -691,7 +691,7 @@ export async function transitionOrder(
 ): Promise<WorkflowActionState> {
   const parsed = z.object({
     orderItemId: idSchema,
-    status: z.enum(["in_progress", "additional_information_required", "cancelled"]),
+    status: z.enum(["in_progress", "awaiting_doctor_review", "additional_information_required", "cancelled"]),
   }).safeParse({
     orderItemId: formData.get("orderItemId"),
     status: formData.get("status"),

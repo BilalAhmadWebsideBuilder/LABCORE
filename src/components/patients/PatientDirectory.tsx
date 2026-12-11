@@ -123,17 +123,20 @@ function ReceivePaymentForm({ invoice }: { invoice: PatientInvoiceSummary }) {
 export function PatientDirectory({
   patients,
   invoices = [],
+  currency = "PKR",
   canRegister,
   canPay = false,
 }: {
   patients: PatientListItem[];
   invoices?: PatientInvoiceSummary[];
+  currency?: string;
   canRegister: boolean;
   canPay?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(patients[0]?.id ?? "");
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const money = (amount: number) => `${currency} ${amount.toLocaleString()}`;
 
   const balanceByPatient = useMemo(() => {
     const map = new Map<string, number>();
@@ -235,7 +238,7 @@ export function PatientDirectory({
               <h3 style={{ margin: "16px 0 8px" }}>Balance</h3>
               {selectedBalance > 0 ? (
                 <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                  <span className="bd w">Due PKR {selectedBalance.toLocaleString()}</span>
+                  <span className="bd w">Due {money(selectedBalance)}</span>
                   {canPay && firstUnpaidInvoice && <ReceivePaymentForm invoice={firstUnpaidInvoice} />}
                 </div>
               ) : (
@@ -255,9 +258,9 @@ export function PatientDirectory({
                       {selectedInvoices.map((inv) => (
                         <tr key={inv.id}>
                           <td><b>{inv.invoice_number}</b></td>
-                          <td>{new Date(inv.created_at).toLocaleDateString()}</td>
-                          <td>PKR {inv.total.toLocaleString()}</td>
-                          <td>PKR {inv.paid.toLocaleString()}</td>
+                          <td>{new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(inv.created_at))}</td>
+                          <td>{money(inv.total)}</td>
+                          <td>{money(inv.paid)}</td>
                         </tr>
                       ))}
                     </tbody>

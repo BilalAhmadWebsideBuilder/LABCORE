@@ -155,9 +155,12 @@ type SampleBoardRow = {
   barcode: string;
   sample_status: string;
   rejection_reason: string | null;
+  collected_at: string | null;
   order_item_id: string;
   assigned_technician_id: string | null;
+  technician_name: string | null;
   assigned_doctor_id: string | null;
+  doctor_name: string | null;
   order_status: string;
   patient_name: string;
   patient_code: string;
@@ -303,6 +306,7 @@ export default async function WorkspaceSectionPage({
       { data: doctors, error: doctorsError },
       { data: labSettings, error: settingsError },
       { data: labRow, error: labError },
+      { data: receiptSettingsData, error: receiptSettingsError },
       { data: canDiscount, error: discountPermissionError },
       { data: canRegisterPatient, error: registerPermissionError },
     ] = await Promise.all([
@@ -315,14 +319,18 @@ export default async function WorkspaceSectionPage({
       supabase.from("referring_doctors").select("id, full_name")
         .eq("lab_id", membership.labId).is("deleted_at", null).order("full_name").limit(200),
       supabase.from("lab_settings").select("currency").eq("lab_id", membership.labId).maybeSingle(),
-      supabase.from("labs").select("name, address, phone, receipt_format, receipt_footer")
+      supabase.from("labs").select("name, address, city, phone, email, logo_path, receipt_format, receipt_footer")
         .eq("id", membership.labId).maybeSingle(),
+      supabase.rpc("get_lab_receipt_settings", { p_lab_id: membership.labId }),
       checkPermission(supabase, membership.labId, "billing.discount"),
       checkPermission(supabase, membership.labId, "patients.write"),
     ]);
     const error = patientsError ?? testsError ?? categoriesError ?? doctorsError ?? settingsError ??
-      labError ?? discountPermissionError ?? registerPermissionError;
+      labError ?? receiptSettingsError ?? discountPermissionError ?? registerPermissionError;
     if (error) return setupNotice(error);
+    if (!receiptSettingsData) {
+      return setupNotice({ code: "RECEIPT_SETTINGS_EMPTY", message: "Receipt settings RPC returned no configuration." });
+    }
     const catNames = new Map((categories ?? []).map((c) => [c.id, c.name]));
     const patientOptions: PatientChoice[] = (patients ?? []).map((patient) => ({
       id: patient.id,
@@ -349,10 +357,19 @@ export default async function WorkspaceSectionPage({
           labMeta={{
             labName: labRow?.name ?? "LabCore",
             address: labRow?.address ?? "",
+            city: labRow?.city ?? "",
             phone: labRow?.phone ?? "",
+            email: labRow?.email ?? "",
             currency: labSettings?.currency ?? "PKR",
             receiptFormat: labRow?.receipt_format ?? "thermal_80mm",
             receiptFooter: labRow?.receipt_footer ?? "",
+            receiptTemplate: receiptSettingsData.template_id,
+            allowedFormats: receiptSettingsData.allowed_formats,
+            receiptTerms: receiptSettingsData.terms,
+            receiptInstructions: receiptSettingsData.instructions ?? "",
+            receiptThankYou: receiptSettingsData.thank_you,
+            receiptSignatoryName: receiptSettingsData.signatory_name ?? "",
+            receiptSignatoryTitle: receiptSettingsData.signatory_title ?? "",
           }}
           canDiscount={canDiscount === true}
           canRegisterPatient={canRegisterPatient === true}
@@ -490,9 +507,12 @@ export default async function WorkspaceSectionPage({
       barcode: sample.barcode,
       status: sample.sample_status,
       rejection_reason: sample.rejection_reason,
+      collected_at: sample.collected_at,
       order_item_id: sample.order_item_id,
       assigned_technician_id: sample.assigned_technician_id,
+      technician_name: sample.technician_name,
       assigned_doctor_id: sample.assigned_doctor_id,
+      doctor_name: sample.doctor_name,
       order_status: sample.order_status,
       patient_name: sample.patient_name,
       patient_code: sample.patient_code,
@@ -586,15 +606,35 @@ export default async function WorkspaceSectionPage({
       { data: rawInvoices, error: invoiceError },
       { data: canPay, error: payError },
       { data: canPrint, error: printError },
+      { data: canReadBilling, error: billingReadError },
+      { data: labSettings, error: settingsError },
     ] = await Promise.all([
       supabase.from("invoices")
         .select("id, invoice_number, patient_id, created_at, total, status")
-        .eq("lab_id", membership.labId).order("created_at", { ascending: false }).limit(200),
+        .eq("lab_id", membership.labId).neq("status", "void").neq("status", "credited")
+        .order("created_at", { ascending: false }).limit(200),
       checkPermission(supabase, membership.labId, "billing.manage"),
       checkPermission(supabase, membership.labId, "print_requests.manage"),
+      checkPermission(supabase, membership.labId, "billing.read"),
+      supabase.from("lab_settings").select("currency, timezone").eq("lab_id", membership.labId).maybeSingle(),
     ]);
-    const error = invoiceError ?? payError ?? printError;
+    const error = invoiceError ?? payError ?? printError ?? billingReadError ?? settingsError;
     if (error) return setupNotice(error);
+    const currency = labSettings?.currency ?? "PKR";
+    const rangeTo = dateKeyInTimezone(new Date(), labSettings?.timezone ?? "Asia/Karachi");
+    const rangeFromAnchor = new Date(`${rangeTo}T12:00:00Z`);
+    rangeFromAnchor.setUTCDate(rangeFromAnchor.getUTCDate() - 29);
+    let totalReceivables: number | null = null;
+    if (canReadBilling) {
+      const { data: finance, error: financeError } = await supabase.rpc("lab_financial_summary", {
+        p_lab_id: membership.labId,
+        p_from: rangeFromAnchor.toISOString().slice(0, 10),
+        p_to: rangeTo,
+      });
+      if (financeError) return setupNotice(financeError);
+      const summary = finance as { outstanding?: number | string } | null;
+      totalReceivables = Number(summary?.outstanding ?? 0);
+    }
     const invoiceIds = (rawInvoices ?? []).map((invoice) => invoice.id);
     const patientIds = (rawInvoices ?? []).map((invoice) => invoice.patient_id);
     const [
@@ -631,7 +671,18 @@ export default async function WorkspaceSectionPage({
     return (
       <div className="workspace-page">
         <PageHeading section={moduleKey} />
-        <InvoiceHistory invoices={invoiceRows} canPay={canPay === true} canRequestPrint={canPrint === true} />
+        {totalReceivables !== null && (
+          <section className="card patient-finance-summary">
+            <span>Laboratory receivables</span>
+            <strong>{currency} {totalReceivables.toLocaleString()}</strong>
+          </section>
+        )}
+        <InvoiceHistory
+          invoices={invoiceRows}
+          canPay={canPay === true}
+          canRequestPrint={canPrint === true}
+          currency={currency}
+        />
       </div>
     );
   }
@@ -728,18 +779,78 @@ export default async function WorkspaceSectionPage({
   }
 
   if (moduleKey === "analytics") {
-    const today = new Date();
-    const from = new Date(today.getTime() - 29 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const to = today.toISOString().slice(0, 10);
-    const { data, error } = await supabase.rpc("get_lab_analytics", {
-      p_lab_id: membership.labId, p_from: from, p_to: to,
-    });
+    const [{ data: labSettings, error: settingsError }, { data: billingAccess, error: permissionError }] =
+      await Promise.all([
+        supabase.from("lab_settings").select("timezone, currency").eq("lab_id", membership.labId).maybeSingle(),
+        checkPermission(supabase, membership.labId, "billing.read"),
+      ]);
+    const settingsOrPermissionError = settingsError ?? permissionError;
+    if (settingsOrPermissionError) return setupNotice(settingsOrPermissionError);
+    const timezone = labSettings?.timezone ?? "Asia/Karachi";
+    const to = dateKeyInTimezone(new Date(), timezone);
+    const fromAnchor = new Date(`${to}T12:00:00Z`);
+    fromAnchor.setUTCDate(fromAnchor.getUTCDate() - 29);
+    const from = fromAnchor.toISOString().slice(0, 10);
+    const weekAnchor = new Date(`${to}T12:00:00Z`);
+    weekAnchor.setUTCDate(weekAnchor.getUTCDate() - 6);
+    const weekFrom = weekAnchor.toISOString().slice(0, 10);
+    const [{ data, error }, financeResult, weeklyFinanceResult, pipelineResult] = await Promise.all([
+      supabase.rpc("get_lab_analytics", {
+        p_lab_id: membership.labId, p_from: from, p_to: to,
+      }),
+      billingAccess === true
+        ? supabase.rpc("lab_financial_summary", {
+            p_lab_id: membership.labId, p_from: from, p_to: to,
+          })
+        : Promise.resolve({ data: null, error: null }),
+      billingAccess === true
+          ? supabase.rpc("lab_financial_summary", {
+              p_lab_id: membership.labId, p_from: weekFrom, p_to: to,
+            })
+          : Promise.resolve({ data: null, error: null }),
+      supabase.rpc("lab_sample_pipeline", { p_lab_id: membership.labId }),
+    ]);
     if (error) return setupNotice(error);
+    if (financeResult.error) return setupNotice(financeResult.error);
+    if (weeklyFinanceResult.error) return setupNotice(weeklyFinanceResult.error);
+    if (pipelineResult.error) return setupNotice(pipelineResult.error);
+    const analyticsValues = (data ?? {}) as Record<string, string | number | null>;
+    const finance = financeResult.data as {
+      revenue: number | string;
+      outstanding: number | string;
+      revenue_by_department: Array<{ department: string; revenue: number | string }>;
+    } | null;
+    const weeklyFinance = weeklyFinanceResult.data as {
+      collections_by_day: Array<{ date: string; amount: number | string }>;
+    } | null;
+    const values = {
+      ...analyticsValues,
+      revenue: billingAccess === true ? Number(finance?.revenue ?? 0) : null,
+      outstanding: billingAccess === true ? Number(finance?.outstanding ?? 0) : null,
+    };
+    const byDepartment = (finance?.revenue_by_department ?? []).map((department) => ({
+      department: department.department,
+      revenue: Number(department.revenue) || 0,
+    }));
+    const collectionsByDay = (weeklyFinance?.collections_by_day ?? []).map((day) => ({
+      date: day.date,
+      amount: Number(day.amount) || 0,
+    }));
+    const pipeline = pipelineResult.data as { collected: number; processing: number; done: number };
+    const formatDate = (date: string) =>
+      new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+        .format(new Date(`${date}T12:00:00Z`));
     return (
       <div className="workspace-page">
         <PageHeading section={moduleKey} />
-        <p className="workspace-page-description">Last 30 days · {from} through {to}</p>
-        <AnalyticsCards values={(data ?? {}) as Record<string, string | number | null>} />
+        <p className="workspace-page-description">Last 30 days · {formatDate(from)} through {formatDate(to)}</p>
+        <AnalyticsCards
+          values={values}
+          currency={labSettings?.currency ?? "PKR"}
+          byDepartment={byDepartment}
+          collectionsByDay={collectionsByDay}
+          samplePipeline={pipeline}
+        />
       </div>
     );
   }
@@ -761,6 +872,7 @@ export default async function WorkspaceSectionPage({
       { data: lab, error: labError },
       { data: settings, error: settingsError },
       { data: canManage, error: manageError },
+      { data: receiptSettingsData, error: receiptSettingsError },
       demoCheck,
     ] =
       await Promise.all([
@@ -769,11 +881,12 @@ export default async function WorkspaceSectionPage({
         supabase.from("lab_settings").select("currency, timezone")
           .eq("lab_id", membership.labId).maybeSingle(),
         checkPermission(supabase, membership.labId, "settings.manage"),
+        supabase.rpc("get_lab_receipt_settings", { p_lab_id: membership.labId }),
         isLabAdmin
           ? supabase.from("patients").select("id").eq("lab_id", membership.labId).like("patient_code", "DEMO-%").limit(1)
           : Promise.resolve({ data: [], error: null }),
       ]);
-    const error = labError ?? settingsError ?? manageError;
+    const error = labError ?? settingsError ?? manageError ?? receiptSettingsError;
     if (error) return setupNotice(error);
     const values = {
       name: lab?.name ?? "",
@@ -786,15 +899,28 @@ export default async function WorkspaceSectionPage({
       receipt_format: lab?.receipt_format ?? "thermal_80mm",
       receipt_footer: lab?.receipt_footer ?? "",
     };
+    const receiptSettings = (receiptSettingsData ?? {
+      template_id: "thermal",
+      allowed_formats: ["thermal80"],
+      terms: [],
+      instructions: "",
+      thank_you: "Thank you for choosing our laboratory.",
+      signatory_name: "",
+      signatory_title: "",
+    }) as {
+      template_id: "thermal" | "invoice" | "fullpage";
+      allowed_formats: ("thermal80" | "a5" | "a4")[];
+      terms: string[];
+      instructions: string;
+      thank_you: string;
+      signatory_name: string;
+      signatory_title: string;
+    };
     const hasDemoData = (demoCheck.data?.length ?? 0) > 0;
     return (
       <div className="workspace-page">
         <PageHeading section={moduleKey} />
-        {canManage ? <SettingsForm values={values} /> : (
-          <section className="workspace-card"><dl className="workspace-settings-list">
-            {Object.entries(values).map(([key, value]) => <div key={key}><dt>{key.replaceAll("_", " ")}</dt><dd>{value || "Not set"}</dd></div>)}
-          </dl></section>
-        )}
+        <SettingsForm values={values} receiptSettings={receiptSettings} canManage={canManage === true} />
         {isLabAdmin && <DemoDataManager hasDemoData={hasDemoData} />}
       </div>
     );

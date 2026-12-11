@@ -9,7 +9,7 @@ The phase checklist below is pre-existing project documentation, not evidence th
 | B1 | SEEN IN CODE ONLY | Desktop checkout now has its own viewport-bounded scroll; mobile resets it to normal flow. No authenticated screenshot. |
 | B2 | SEEN IN CODE ONLY | Cart has quantity controls and separated price/quantity/remove columns; quantity-aware invoicing is implemented in the new RPC migration but has not been applied or exercised. No screenshot. |
 | B3 | SEEN IN CODE ONLY | Billing starts with 20 patient choices and uses debounced server-side search; inline registration captures DOB, gender, email, address, category, referring doctor and clinical notes in the atomic billing migration. No database/browser verification. |
-| B4 | PARTIAL | Department headings, explicit Add to Cart labels, quantity controls, discount permission checks, payment status, and a receipt dialog populated from server-returned invoice data are in code. Receipt templates/settings are not integrated; the new RPC has not run. |
+| B4 | PARTIAL | Department headings, explicit Add to Cart labels, quantity controls, discount permission checks, payment status, and the supplied thermal/A4 receipt templates are integrated with server-returned invoice data. Receipt Settings still do not control the template/formats, and the new RPC has not run. |
 | B5 | PARTIAL | Billing reads a `services.sample_type` field and no longer substitutes `service_type` or a fabricated four-hour TAT. The schema migration is unapplied; catalog records have not been corrected or verified. |
 | B6 | NOT VERIFIED | Search/filter controls remain; mobile and full-width control appearance were not visually checked. |
 | B7 | NOT DONE | The supplied 43-test demo dataset was not integrated. |
@@ -29,9 +29,9 @@ The phase checklist below is pre-existing project documentation, not evidence th
 
 Validation:
 
-- `npm run lint` - passed with 0 errors and 3 warnings (2 unused action-state parameters; 1 `<img>` optimization warning).
-- `npm run typecheck` — passed after the billing action/UI changes.
-- `npm run build` — passed after the billing action/UI changes.
+- `npm run lint` — passed with 0 errors and 5 warnings (2 unused action-state parameters; 3 `<img>` optimization warnings, including the supplied receipt templates).
+- `npm run typecheck` — passed after receipt template integration.
+- `npm run build` — passed after receipt template integration.
 - `git diff --check` — passed.
 - `npm test` — not rerun for the new migration. Local Supabase reset/start could not create Postgres; the CLI attempted to resolve `public.ecr.aws/supabase/postgrest:v17.1`, which is unavailable. No hosted database was used.
 - Browser visual/functional checks — not completed; authenticated screenshots and the billing acceptance flow remain unverified.
@@ -46,7 +46,7 @@ Validation:
 | Phase 2 | Login Page (Hero, Animations, Demo Gating) | NOT REVALIDATED | No visual screenshot comparison in this pass |
 | Phase 3 | Dashboard (Stats, Quick Actions, Charts, Pipeline, Stock Alerts) | NOT REVALIDATED | Known data/layout findings remain |
 | Phase 4 | Shared List Pattern & Master-Data Pages (Tests, Depts, Doctors, Stock, Expenses) | NOT REVALIDATED | No route-by-route review in this pass |
-| Phase 5 | Test Billing (Catalog Grid, Sticky Cart, Atomic RPC, Receipts) | PARTIAL | UI/action code + lint/typecheck/build; migration execution, receipt templates, screenshots and acceptance flow remain unverified |
+| Phase 5 | Test Billing (Catalog Grid, Sticky Cart, Atomic RPC, Receipts) | PARTIAL | UI/action code + lint/typecheck/build; supplied receipt templates are integrated. Migration execution, Receipt Settings integration, screenshots and acceptance flow remain unverified |
 | Phase 6 | Patients, Samples & Reports (Split-pane, Kanban, Report Verification) | NOT REVALIDATED | Build passed; runtime and visual behavior not checked |
 | Phase 7 | Remaining Pages (Invoices, Print Requests, Analytics, Settings, Trash, Help) | NOT REVALIDATED | No route-by-route review in this pass |
 | Phase 8 | Permissions UI (Create Lab & Manage Users Page Pickers) | NOT REVALIDATED | Permission matrix findings remain |
@@ -65,7 +65,7 @@ Validation:
 | **Dashboard** | NOT REVALIDATED | `src/app/(lab)/lab/page.tsx`, `src/components/dashboard/DashboardView.tsx` | Known receivable/revenue/analytics findings remain. |
 | **Tests Catalog** | NOT REVALIDATED | `src/app/(lab)/lab/tests/page.tsx`, `src/components/catalog/CatalogManager.tsx` | Catalog data accuracy not audited in this pass. |
 | **Departments / Doctors / Stock / Expenses** | NOT REVALIDATED | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | No route-by-route review in this pass. |
-| **Test Billing** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx`, `src/app/actions/workflows.ts`, `src/app/globals.css`, `supabase/migrations/202612100021_complete_billing.sql` | Added server-side patient search, inline patient details, quantity support, permission checks, a transaction-based billing RPC with database-priced lines and short sample codes, and a receipt dialog built from returned database data. The migration is unapplied; receipt templates/settings, functional tests and authenticated screenshots remain. |
+| **Test Billing** | PARTIAL | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx`, `src/app/actions/workflows.ts`, `src/components/billing/ReceiptTemplates.tsx`, `src/components/billing/receipt.css`, `src/app/globals.css`, `supabase/migrations/202612100021_complete_billing.sql` | Added server-side patient search, inline patient details, quantity support, permission checks, a transaction-based billing RPC with database-priced lines and short sample codes, and thermal/A4 receipt preview/printing using server-returned data. The migration is unapplied; Receipt Settings integration, functional tests and authenticated screenshots remain. |
 | **Patients** | NOT REVALIDATED | `src/app/(lab)/lab/patients/page.tsx`, `src/components/patients/PatientDirectory.tsx` | Reported patient-profile and balance findings remain. |
 | **Samples Queue** | NOT REVALIDATED | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | Worktree includes sample RPC row mapping; runtime route not exercised. |
 | **Reports** | NOT REVALIDATED | `src/app/(lab)/lab/[section]/page.tsx`, `src/components/workspace/WorkspaceModules.tsx` | No interaction check in this pass. |

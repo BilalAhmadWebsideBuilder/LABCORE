@@ -17,7 +17,7 @@ import {
   removeLabDemoData,
   restoreLabItem,
   reviewPrintRequest,
-  saveLabSettings,
+  saveLabReceiptSettings,
   setStaffActive,
   updateStaffAccess,
   type AdminActionState,
@@ -43,6 +43,7 @@ import {
   transitionSample,
   type WorkflowActionState,
 } from "@/app/actions/workflows";
+import { recordLabReagentMovement, type CatalogActionState } from "@/app/actions/catalog";
 import {
   uploadReportAttachment,
   type ReportFileActionState,
@@ -50,6 +51,7 @@ import {
 
 const emptyWorkflow: WorkflowActionState = { error: null, success: null };
 const emptyAdmin: AdminActionState = { error: null, success: null };
+const emptyCatalog: CatalogActionState = { error: null, success: null };
 
 function Feedback({ state }: { state: { error: string | null; success: string | null; link?: string | null } }) {
   return (
@@ -80,10 +82,19 @@ export type DoctorChoice = { id: string; full_name: string };
 export type LabReceiptMeta = {
   labName: string;
   address: string;
+  city: string;
   phone: string;
+  email: string;
   currency: string;
   receiptFormat: string;
   receiptFooter: string;
+  receiptTemplate: ReceiptTemplateId;
+  allowedFormats: ReceiptFormat[];
+  receiptTerms: string[];
+  receiptInstructions: string;
+  receiptThankYou: string;
+  receiptSignatoryName: string;
+  receiptSignatoryTitle: string;
 };
 export type InvoiceRow = {
   id: string;
@@ -100,9 +111,12 @@ export type SampleRow = {
   barcode: string;
   status: string;
   rejection_reason: string | null;
+  collected_at: string | null;
   order_item_id: string;
   assigned_technician_id: string | null;
+  technician_name: string | null;
   assigned_doctor_id: string | null;
+  doctor_name: string | null;
   order_status: string;
   patient_name: string;
   patient_code: string;
@@ -368,24 +382,29 @@ export function InvoiceBuilder({
       ? newName || "Walk-in patient"
       : patientResults.find((patient) => patient.id === patientId)?.label ??
         patients.find((patient) => patient.id === patientId)?.label ?? patientSearch;
-  const receiptTemplate: ReceiptTemplateId =
-    labMeta?.receiptFormat === "a4_lab_memo" ? "invoice" : "thermal";
-  const receiptFormats: ReceiptFormat[] =
-    receiptTemplate === "invoice" ? ["a4"] : ["thermal80"];
+  const receiptTemplate: ReceiptTemplateId = labMeta?.receiptTemplate ?? "thermal";
+  const receiptFormats: ReceiptFormat[] = labMeta?.allowedFormats ?? ["thermal80"];
   const receiptData: ReceiptData | null = state.receipt ? {
     lab: {
       name: state.receipt.lab.name,
       address: state.receipt.lab.address,
-      city: state.receipt.lab.city,
+      city: state.receipt.lab.city || labMeta?.city || "",
       phone: state.receipt.lab.phone,
-      email: state.receipt.lab.email,
+      email: state.receipt.lab.email || labMeta?.email || "",
+      logoUrl: state.receipt.lab.logoPath || undefined,
     },
     invoice: state.receipt.invoice,
     patient: state.receipt.patient,
     items: state.receipt.items,
     totals: state.receipt.totals,
     currency: state.receipt.currency,
-    footer: state.receipt.footer,
+    footer: {
+      terms: labMeta?.receiptTerms ?? state.receipt.footer.terms,
+      instructions: labMeta?.receiptInstructions || undefined,
+      thankYou: labMeta?.receiptThankYou || state.receipt.footer.thankYou,
+      signatoryName: labMeta?.receiptSignatoryName || undefined,
+      signatoryTitle: labMeta?.receiptSignatoryTitle || undefined,
+    },
   } : null;
 
   return (
@@ -1103,12 +1122,15 @@ export function InvoiceHistory({
   invoices,
   canPay,
   canRequestPrint,
+  currency = "PKR",
 }: {
   invoices: InvoiceRow[];
   canPay: boolean;
   canRequestPrint: boolean;
+  currency?: string;
 }) {
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRow | null>(null);
+  const money = (amount: number) => `${currency} ${amount.toLocaleString()}`;
 
   return (
     <>
@@ -1135,14 +1157,14 @@ export function InvoiceHistory({
                   <tr key={invoice.id}>
                     <td><b>{invoice.invoice_number}</b></td>
                     <td>{invoice.patient_name}</td>
-                    <td>{new Date(invoice.created_at).toLocaleDateString()}</td>
-                    <td>PKR {Number(invoice.total).toLocaleString()}</td>
-                    <td>PKR {Number(invoice.paid).toLocaleString()}</td>
+                    <td>{new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(invoice.created_at))}</td>
+                    <td>{money(Number(invoice.total))}</td>
+                    <td>{money(Number(invoice.paid))}</td>
                     <td>
                       {invoice.balance <= 0 ? (
                         <span className="bd">Paid</span>
                       ) : (
-                        <span className="bd w">Due PKR {Number(invoice.balance).toLocaleString()}</span>
+                        <span className="bd w">Due {money(Number(invoice.balance))}</span>
                       )}
                     </td>
                     <td>
@@ -1177,12 +1199,12 @@ export function InvoiceHistory({
         <div className="ov" onClick={(e) => { if (e.target === e.currentTarget) setSelectedInvoice(null); }}>
           <div className="pap">
             <h3 style={{ margin: 0 }}>LabCore</h3>
-            <small>Receipt · {selectedInvoice.invoice_number} · {new Date(selectedInvoice.created_at).toLocaleDateString()}</small>
+            <small>Receipt · {selectedInvoice.invoice_number} · {new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(selectedInvoice.created_at))}</small>
             <p>Patient: <b>{selectedInvoice.patient_name}</b></p>
             <p>
-              Total <b>PKR {Number(selectedInvoice.total).toLocaleString()}</b><br />
-              Paid PKR {Number(selectedInvoice.paid).toLocaleString()}<br />
-              Balance due PKR {Number(selectedInvoice.balance).toLocaleString()}
+              Total <b>{money(Number(selectedInvoice.total))}</b><br />
+              Paid {money(Number(selectedInvoice.paid))}<br />
+              Balance due {money(Number(selectedInvoice.balance))}
             </p>
             <p className="np" style={{ display: "flex", gap: 8 }}>
               <a className="btn" href={`/lab/print/invoice/${selectedInvoice.id}`}>Full print view</a>
@@ -1220,6 +1242,21 @@ export function SampleQueue({
   canAssign: boolean;
   canUpdate: boolean;
 }) {
+  const [query, setQuery] = useState("");
+  const [technicianFilter, setTechnicianFilter] = useState("");
+  const [assigningSample, setAssigningSample] = useState<SampleRow | null>(null);
+  const [rejectingSample, setRejectingSample] = useState<SampleRow | null>(null);
+  const technicians = assignableStaff.filter((staff) => staff.role === "technician" && staff.active);
+  const doctors = assignableStaff.filter((staff) => staff.role === "reporting_doctor" && staff.active);
+  const technicianOptions = Array.from(samples.reduce((options, sample) => {
+    if (sample.assigned_technician_id) {
+      options.set(sample.assigned_technician_id, {
+        id: sample.assigned_technician_id,
+        name: sample.technician_name || "Assigned technician",
+      });
+    }
+    return options;
+  }, new Map<string, { id: string; name: string }>()).values());
   const columns = [
     { key: "collected", label: "Collected", icon: "🧫" },
     { key: "processing", label: "Processing", icon: "⚙️" },
@@ -1227,17 +1264,45 @@ export function SampleQueue({
   ] as const;
 
   const classify = (s: SampleRow): "collected" | "processing" | "done" => {
-    if (s.order_status === "completed" || s.order_status === "reported" || s.order_status === "approved" || s.order_status === "published") {
+    if (["awaiting_doctor_review", "report_available", "reported", "approved", "published"].includes(s.order_status)) {
       return "done";
     }
     if (s.order_status === "in_progress") return "processing";
     return "collected";
   };
+  const visibleSamples = samples.filter((sample) => {
+    const needle = query.trim().toLowerCase();
+    const matchesText = !needle ||
+      `${sample.barcode} ${sample.test_name} ${sample.patient_name} ${sample.patient_code}`.toLowerCase().includes(needle);
+    return matchesText && (!technicianFilter || sample.assigned_technician_id === technicianFilter);
+  });
+  const initials = (name: string | null) =>
+    name?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "—";
 
   return (
+    <>
+    <div className="sample-board-toolbar">
+      <input
+        type="search"
+        placeholder="Search sample, test, or patient…"
+        aria-label="Search samples"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      <select
+        aria-label="Filter by technician"
+        value={technicianFilter}
+        onChange={(event) => setTechnicianFilter(event.target.value)}
+      >
+        <option value="">All technicians</option>
+        {technicianOptions.map((staff) => (
+          <option key={staff.id} value={staff.id}>{staff.name}</option>
+        ))}
+      </select>
+    </div>
     <div className="kb">
       {columns.map((col) => {
-        const list = samples.filter((s) => classify(s) === col.key);
+        const list = visibleSamples.filter((s) => classify(s) === col.key);
         return (
           <div className="kc" key={col.key}>
             <h4>
@@ -1248,68 +1313,119 @@ export function SampleQueue({
               <div className="em">No samples here.</div>
             ) : (
               list.map((sample) => (
-                <div className="k" key={sample.id}>
-                  <b>{sample.barcode}</b> · {sample.test_name}
-                  <br />
+                <article className="k sample-card" key={sample.id}>
+                  <div className="sample-card-heading">
+                    <b>{sample.barcode}</b>
+                    <span className={`bd ${sample.status === "rejected" ? "b" : ""}`}>
+                      {sample.status?.replaceAll("_", " ") ?? "Unknown status"}
+                    </span>
+                  </div>
+                  <strong className="sample-test-name">{sample.test_name}</strong>
                   <small style={{ color: "var(--mut)" }}>
-                    {sample.patient_name} ({sample.patient_code}) · {sample.status?.replaceAll("_", " ") ?? "Unknown status"}
+                    {sample.patient_name} · {sample.patient_code}
+                  </small>
+                  <small className="sample-card-meta">
+                    {sample.collected_at
+                      ? `Collected ${new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(sample.collected_at))}`
+                      : "Waiting for collection"}
+                    {" · "}Tech {initials(sample.technician_name)}
+                    {" · "}Doctor {initials(sample.doctor_name)}
                   </small>
                   {sample.rejection_reason && (
-                    <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--bad)" }}>
+                    <p className="sample-rejection">
                       Reason: {sample.rejection_reason}
                     </p>
                   )}
+                  <div className="sample-card-actions">
                   {canAssign && (
-                    <div style={{ marginTop: 8 }}>
-                      <AssignOrderForm
-                        sample={sample}
-                        technicians={assignableStaff.filter((staff) => staff.role === "technician" && staff.active)}
-                        doctors={assignableStaff.filter((staff) => staff.role === "reporting_doctor" && staff.active)}
-                      />
-                    </div>
+                    <button type="button" className="workspace-secondary-button" onClick={() => setAssigningSample(sample)}>
+                      Assign…
+                    </button>
                   )}
                   {canUpdate && sample.status === "pending" && (
-                    <div style={{ marginTop: 8 }}>
-                      <SampleTransitionForm sample={sample} options={["collected", "rejected"]} />
-                    </div>
+                    <>
+                      <SampleTransitionForm sample={sample} status="collected" />
+                      <button type="button" className="workspace-secondary-button danger" onClick={() => setRejectingSample(sample)}>
+                        Reject…
+                      </button>
+                    </>
                   )}
                   {canUpdate && sample.status === "rejected" && (
-                    <div style={{ marginTop: 8 }}>
-                      <SampleTransitionForm sample={sample} options={["recollected"]} />
-                    </div>
+                    <SampleTransitionForm sample={sample} status="recollected" />
                   )}
-                  {canUpdate && sample.status !== "pending" && sample.order_status === "sample_collected" && (
-                    <div style={{ marginTop: 8 }}>
+                  {canUpdate && sample.status === "collected" && sample.order_status === "sample_collected" && (
                       <OrderTransitionForm orderItemId={sample.order_item_id} status="in_progress" label="Start processing →" />
-                    </div>
                   )}
                   {canUpdate && sample.order_status === "in_progress" && (
-                    <div style={{ marginTop: 8 }}>
-                      <OrderTransitionForm orderItemId={sample.order_item_id} status="completed" label="Mark done →" />
-                    </div>
+                    <OrderTransitionForm orderItemId={sample.order_item_id} status="awaiting_doctor_review" label="Mark done →" />
                   )}
-                </div>
+                  </div>
+                </article>
               ))
             )}
           </div>
         );
       })}
     </div>
+    {assigningSample && (
+      <div className="ov" onClick={(event) => { if (event.target === event.currentTarget) setAssigningSample(null); }}>
+        <div className="pap fm">
+          <div className="mh">
+            <h3>Assign sample {assigningSample.barcode}</h3>
+            <button type="button" className="btn g s" aria-label="Close" onClick={() => setAssigningSample(null)}>✕</button>
+          </div>
+          <AssignOrderForm
+            sample={assigningSample}
+            technicians={technicians}
+            doctors={doctors}
+            onCancel={() => setAssigningSample(null)}
+          />
+        </div>
+      </div>
+    )}
+    {rejectingSample && (
+      <div className="ov" onClick={(event) => { if (event.target === event.currentTarget) setRejectingSample(null); }}>
+        <div className="pap fm">
+          <div className="mh">
+            <h3>Reject sample {rejectingSample.barcode}</h3>
+            <button type="button" className="btn g s" aria-label="Close" onClick={() => setRejectingSample(null)}>✕</button>
+          </div>
+          <SampleTransitionForm
+            sample={rejectingSample}
+            status="rejected"
+            onCancel={() => setRejectingSample(null)}
+          />
+        </div>
+      </div>
+    )}
+    </>
   );
 }
 
-function SampleTransitionForm({ sample, options }: { sample: SampleRow; options: string[] }) {
+function SampleTransitionForm({
+  sample,
+  status,
+  onCancel,
+}: {
+  sample: SampleRow;
+  status: "collected" | "rejected" | "recollected";
+  onCancel?: () => void;
+}) {
   const [state, action, pending] = useActionState(transitionSample, emptyWorkflow);
   return (
     <form action={action} className="workspace-inline-form">
       <input type="hidden" name="sampleId" value={sample.id} />
-      <select name="status" defaultValue={options[0]} aria-label="Sample status">
-        {options.map((option) => <option key={option} value={option}>{option.replaceAll("_", " ")}</option>)}
-      </select>
-      <input name="reason" placeholder="Reason if rejecting" maxLength={240} aria-label="Rejection reason" />
+      <input type="hidden" name="status" value={status} />
+      {status === "rejected" && (
+        <label>
+          Rejection reason *
+          <textarea name="reason" placeholder="Explain why this sample cannot be processed" maxLength={240} minLength={2} required />
+        </label>
+      )}
       <button className="workspace-secondary-button" type="submit" disabled={pending}>
-        {pending ? "Saving…" : "Update"}
+        {pending ? "Saving…" : status === "collected" ? "Mark collected →" : status === "recollected" ? "Mark recollected →" : "Confirm rejection"}
       </button>
+      {onCancel && <button type="button" className="workspace-secondary-button" onClick={onCancel}>Cancel</button>}
       <ActionMessage state={state} />
     </form>
   );
@@ -1341,26 +1457,35 @@ function AssignOrderForm({
   sample,
   technicians,
   doctors,
+  onCancel,
 }: {
   sample: SampleRow;
   technicians: StaffRow[];
   doctors: StaffRow[];
+  onCancel: () => void;
 }) {
   const [state, action, pending] = useActionState(assignOrder, emptyWorkflow);
   return (
     <form action={action} className="workspace-inline-form">
       <input type="hidden" name="orderItemId" value={sample.order_item_id} />
+      <label>Technician
       <select name="technicianId" defaultValue={sample.assigned_technician_id ?? ""} aria-label="Assign technician">
         <option value="">Unassigned technician</option>
         {technicians.map((staff) => <option key={staff.user_id} value={staff.user_id}>{staff.full_name}</option>)}
       </select>
+      </label>
+      <label>Reporting doctor
       <select name="doctorId" defaultValue={sample.assigned_doctor_id ?? ""} aria-label="Assign reporting doctor">
         <option value="">Unassigned doctor</option>
         {doctors.map((staff) => <option key={staff.user_id} value={staff.user_id}>{staff.full_name}</option>)}
       </select>
-      <button className="workspace-secondary-button" type="submit" disabled={pending}>
+      </label>
+      <div className="mf">
+      <button className="btn g" type="button" onClick={onCancel}>Cancel</button>
+      <button className="btn" type="submit" disabled={pending}>
         {pending ? "Saving…" : "Assign"}
       </button>
+      </div>
       <ActionMessage state={state} />
     </form>
   );
@@ -1656,6 +1781,9 @@ export function ReagentsManager({
   movements: ReagentMovementRow[];
   canManage: boolean;
 }) {
+  const [selectedReagentId, setSelectedReagentId] = useState(rows[0]?.id ?? "");
+  const [movementOpen, setMovementOpen] = useState(false);
+  const [nowMs] = useState(() => Date.now());
   const columns = [
     { key: "name", label: "Reagent" },
     { key: "quantity", label: "Quantity" },
@@ -1664,6 +1792,7 @@ export function ReagentsManager({
   ];
   const fields: CrudField[] = [
     { name: "name", label: "Reagent name", required: true },
+    { name: "initialQuantity", label: "Opening stock (new reagent only)", type: "number", step: "0.01" },
     { name: "reorderLevel", label: "Reorder level", type: "number", required: true, step: "1" },
     { name: "expiryDate", label: "Expiry date", type: "date", required: true },
     { name: "supplier", label: "Supplier" },
@@ -1690,6 +1819,15 @@ export function ReagentsManager({
     } else if (qty <= min) {
       badges.push({ text: "Low", variant: "b" });
     }
+    if (r.fields.expiryDate) {
+      const expiry = new Date(`${String(r.fields.expiryDate).slice(0, 10)}T00:00:00`);
+      const daysRemaining = Math.ceil((expiry.getTime() - nowMs) / 86400000);
+      if (Number.isFinite(daysRemaining) && daysRemaining < 0) {
+        badges.push({ text: "Expired", variant: "b" });
+      } else if (Number.isFinite(daysRemaining) && daysRemaining <= 30) {
+        badges.push({ text: "Expiring", variant: "w" });
+      }
+    }
 
     return {
       id: r.id,
@@ -1715,6 +1853,27 @@ export function ReagentsManager({
         rows={crudRows}
         canManage={canManage}
       />
+
+      {canManage && rows.length > 0 && (
+        <section className="card reagent-stock-actions">
+          <div>
+            <h3>Receive or adjust stock</h3>
+            <p className="em">Every change is recorded in stock movement history.</p>
+          </div>
+          <select
+            aria-label="Select reagent for stock movement"
+            value={selectedReagentId}
+            onChange={(event) => setSelectedReagentId(event.target.value)}
+          >
+            {rows.map((reagent) => (
+              <option key={reagent.id} value={reagent.id}>{reagent.fields.name}</option>
+            ))}
+          </select>
+          <button type="button" className="btn" onClick={() => setMovementOpen(true)}>
+            Receive / Adjust
+          </button>
+        </section>
+      )}
 
       <section className="card">
         <h3 className="m-0 mb-3 text-[15px] font-bold">Stock movement history</h3>
@@ -1761,7 +1920,54 @@ export function ReagentsManager({
           )}
         </div>
       </section>
+
+      {movementOpen && (
+        <div className="ov" onClick={(event) => { if (event.target === event.currentTarget) setMovementOpen(false); }}>
+          <div className="pap fm">
+            <div className="mh">
+              <h3>Reagent stock movement</h3>
+              <button type="button" className="btn g s" aria-label="Close" onClick={() => setMovementOpen(false)}>✕</button>
+            </div>
+            <ReagentMovementForm
+              reagentId={selectedReagentId}
+              onClose={() => setMovementOpen(false)}
+            />
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+function ReagentMovementForm({ reagentId, onClose }: { reagentId: string; onClose: () => void }) {
+  const [state, action, pending] = useActionState(recordLabReagentMovement, emptyCatalog);
+  return (
+    <form action={action} className="workspace-inline-form">
+      <input type="hidden" name="reagentId" value={reagentId} />
+      <label>Movement
+        <select name="movementType" defaultValue="received">
+          <option value="received">Receive stock</option>
+          <option value="adjustment_increase">Adjust up</option>
+          <option value="adjustment_decrease">Adjust down</option>
+        </select>
+      </label>
+      <label>Quantity
+        <input name="quantity" type="number" min="0.01" max="100000000" step="0.01" required />
+      </label>
+      <label>Reason *
+        <input name="note" minLength={2} maxLength={240} required />
+      </label>
+      <label>Reference
+        <input name="reference" maxLength={80} />
+      </label>
+      <ActionMessage state={state} />
+      <div className="mf">
+        <button type="button" className="btn g" onClick={onClose}>Close</button>
+        <button type="submit" className="btn" disabled={pending}>
+          {pending ? "Saving…" : "Record movement"}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -1833,10 +2039,17 @@ export function ExpensesManager({ rows, canManage = true }: { rows: RecordRow[];
 export function AnalyticsCards({
   values,
   byDepartment = [],
+  currency = "PKR",
+  collectionsByDay = [],
+  samplePipeline,
 }: {
   values: Record<string, string | number | null>;
   byDepartment?: { department: string; revenue: number }[];
+  currency?: string;
+  collectionsByDay?: { date: string; amount: number }[];
+  samplePipeline: { collected: number; processing: number; done: number };
 }) {
+  const money = (amount: number) => `${currency} ${amount.toLocaleString()}`;
   const metrics = [
     ["Patients", values.patients, ""],
     ["Visits", values.visits, "v"],
@@ -1848,7 +2061,23 @@ export function AnalyticsCards({
     ["Estimated margin", values.estimated_margin, "m"],
   ] as const;
 
-  const maxDept = Math.max(1, ...byDepartment.map((d) => d.revenue));
+  const maxCollection = Math.max(1, ...collectionsByDay.map((day) => day.amount));
+  const departmentColors = ["#0d9ab4", "#13368f", "#25c6bc", "#f59e0b", "#8b5cf6", "#e11d48"];
+  const departments = byDepartment.map((department, index) => ({
+    ...department,
+    color: departmentColors[index % departmentColors.length],
+    percentage: byDepartment.reduce((sum, item) => sum + item.revenue, 0) > 0
+      ? (department.revenue / byDepartment.reduce((sum, item) => sum + item.revenue, 0)) * 100
+      : 0,
+  }));
+  const donutGradient = departments.length
+    ? `conic-gradient(${departments.map((department, index) => {
+        const from = departments.slice(0, index).reduce((sum, item) => sum + item.percentage, 0);
+        return `${department.color} ${from}% ${from + department.percentage}%`;
+      }).join(", ")})`
+    : "conic-gradient(#2563eb 0% 100%)";
+  const totalDepartmentRevenue = byDepartment.reduce((sum, department) => sum + department.revenue, 0);
+  const totalPipeline = samplePipeline.collected + samplePipeline.processing + samplePipeline.done || 1;
 
   return (
     <>
@@ -1860,7 +2089,9 @@ export function AnalyticsCards({
               {value === null || value === undefined
                 ? "Restricted"
                 : typeof value === "number"
-                  ? value.toLocaleString()
+                    ? ["Revenue", "Outstanding", "Expenses", "Estimated margin"].includes(label)
+                      ? money(value)
+                      : value.toLocaleString()
                   : value}
             </div>
           </div>
@@ -1869,19 +2100,78 @@ export function AnalyticsCards({
       {values.margin_note && (
         <p style={{ color: "var(--mut)", marginBottom: 14, fontSize: 13 }}>{values.margin_note}</p>
       )}
-      {byDepartment.length > 0 && (
-        <div className="card">
+      <div className="workspace-module-grid">
+        <section className="card">
+          <h3>Collections, last 7 days</h3>
+          <div className="ch">
+            {collectionsByDay.map((day, index) => (
+              <div
+                key={day.date}
+                style={{
+                  height: `${Math.max(4, Math.round((day.amount / maxCollection) * 100))}%`,
+                  animationDelay: `${index * 0.09}s`,
+                }}
+              >
+                <span>{day.amount >= 1000 ? `${Math.round(day.amount / 100) / 10}k` : day.amount}</span>
+              </div>
+            ))}
+          </div>
+          <div className="cl">
+            {collectionsByDay.map((day) => (
+              <span key={day.date}>
+                {new Date(`${day.date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}
+              </span>
+            ))}
+          </div>
+        </section>
+        <section className="card">
           <h3>Revenue by department</h3>
-          {byDepartment.map((d) => (
-            <div key={d.department} style={{ marginBottom: 10 }}>
-              <p style={{ margin: "6px 0" }}>
-                {d.department} · <b>PKR {Number(d.revenue).toLocaleString()}</b>
-              </p>
-              <div className="bar" style={{ width: `${Math.max(4, Math.round((d.revenue / maxDept) * 100))}%` }} />
+          {byDepartment.length > 0 ? (
+            <div className="flex gap-5 items-center flex-wrap pt-2">
+              <div className="dn" style={{ background: donutGradient }}>
+                <span>{money(totalDepartmentRevenue)}</span>
+              </div>
+              <div className="lgd flex-1 min-w-[160px]">
+                {departments.map((department) => (
+                  <p key={department.department}>
+                    <span
+                      style={{
+                        display: "inline-block",
+                        width: 11,
+                        height: 11,
+                        borderRadius: 3,
+                        background: department.color,
+                        marginRight: 6,
+                      }}
+                    />
+                    {department.department} · <b>{money(department.revenue)}</b> ({Math.round(department.percentage)}%)
+                  </p>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="em">No sales yet.</div>
+          )}
+        </section>
+        <section className="card">
+          <h3>Sample pipeline</h3>
+          {([
+            ["Collected", samplePipeline.collected],
+            ["Processing", samplePipeline.processing],
+            ["Done", samplePipeline.done],
+          ] as const).map(([label, count]) => (
+            <div key={label} className="mb-3">
+              <div className="flex justify-between text-xs font-medium mb-1">
+                <span>{label}</span>
+                <b>{count}</b>
+              </div>
+              <div className="pr">
+                <i style={{ width: `${Math.round((count / totalPipeline) * 100)}%` }} />
+              </div>
             </div>
           ))}
-        </div>
-      )}
+        </section>
+      </div>
     </>
   );
 }
@@ -2139,6 +2429,8 @@ function StaffAccessForm({ member, onClose }: { member: StaffRow; onClose: () =>
 
 export function SettingsForm({
   values,
+  receiptSettings,
+  canManage,
 }: {
   values: {
     name: string;
@@ -2152,70 +2444,148 @@ export function SettingsForm({
     receipt_footer: string;
     logo_path?: string | null;
   };
+  receiptSettings: {
+    template_id: ReceiptTemplateId;
+    allowed_formats: ReceiptFormat[];
+    terms: string[];
+    instructions: string;
+    thank_you: string;
+    signatory_name: string;
+    signatory_title: string;
+  };
+  canManage: boolean;
 }) {
-  const [state, action, pending] = useActionState(saveLabSettings, emptyAdmin);
-  const [logoPreview, setLogoPreview] = useState<string>(values.logo_path || "");
+  const [state, action, pending] = useActionState(saveLabReceiptSettings, emptyAdmin);
+  const previewData: ReceiptData = {
+    lab: {
+      name: values.name || "LabCore Laboratory",
+      address: values.address || "123 Health Avenue",
+      city: values.city || "Lahore",
+      phone: values.phone || "+92 300 0000000",
+      email: values.email || "hello@example.test",
+      logoUrl: values.logo_path || "/brand/logo-mark-dark.svg",
+    },
+    invoice: {
+      no: "INV-DEMO-0001",
+      issuedAt: "01 Dec 2026, 10:30",
+      paymentMethod: "Cash",
+      paymentStatus: "Partially Paid",
+      cashier: "Preview",
+    },
+    patient: {
+      name: "Sample Patient",
+      patientId: "LAB-000123",
+      age: "34",
+      gender: "Female",
+      phone: "+92 300 0000000",
+      address: "Sample address",
+      referredBy: "Self",
+      category: "Walk-in",
+      registeredAt: "01 Dec 2026, 10:20",
+      clinicalInfo: "Preview data only",
+    },
+    items: [
+      { name: "Complete Blood Count", department: "Hematology", qty: 1, price: 1200, eta: "4 hours" },
+      { name: "Liver Function Tests", department: "Biochemistry", qty: 2, price: 1800, eta: "24 hours" },
+    ],
+    totals: { subtotal: 4800, discount: 300, total: 4500, paid: 2000, balance: 2500 },
+    footer: {
+      terms: receiptSettings.terms,
+      instructions: receiptSettings.instructions,
+      thankYou: receiptSettings.thank_you,
+      signatoryName: receiptSettings.signatory_name,
+      signatoryTitle: receiptSettings.signatory_title,
+    },
+    currency: values.currency || "PKR",
+  };
+  const formatChoices: Array<{ value: ReceiptFormat; label: string }> = [
+    { value: "thermal80", label: "Thermal 80 mm" },
+    { value: "a5", label: "A5" },
+    { value: "a4", label: "A4" },
+  ];
 
   return (
-    <section className="card">
-      <h3>Lab profile</h3>
-      <div style={{ display: "flex", gap: 16, alignItems: "center", marginBottom: 14 }}>
-        <img
-          className="lg0"
-          style={{ width: 72, height: 72, border: "1px solid var(--line)" }}
-          src={logoPreview || "/favicon.ico"}
-          alt="Lab logo"
-        />
-        <div>
-          <label htmlFor="lgf">Lab logo (PNG or JPG)</label>
-          <input
-            id="lgf"
-            type="file"
-            accept="image/*"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-              const reader = new FileReader();
-              reader.onload = () => {
-                if (typeof reader.result === "string") setLogoPreview(reader.result);
-              };
-              reader.readAsDataURL(file);
-            }}
-          />
-          {logoPreview && (
-            <button type="button" className="btn g s" style={{ marginTop: 6 }} onClick={() => setLogoPreview("")}>
-              Remove logo
-            </button>
-          )}
+    <>
+      <section className="card">
+        <h3>Protected laboratory identity</h3>
+        <p className="workspace-page-description">
+          🔒 Name, logo, address, city, phone, and email are read-only here. Contact a platform developer to request an identity change.
+        </p>
+        <dl className="workspace-settings-list">
+          {[
+            ["Name", values.name], ["Address", values.address], ["City", values.city],
+            ["Phone", values.phone], ["Email", values.email],
+          ].map(([label, value]) => (
+            <div key={label}><dt>{label}</dt><dd>{value || "Not set"}</dd></div>
+          ))}
+          <div><dt>Logo</dt><dd>{values.logo_path ? "Configured" : "LabCore default branding"}</dd></div>
+          <div><dt>Currency</dt><dd>{values.currency}</dd></div>
+          <div><dt>Timezone</dt><dd>{values.timezone}</dd></div>
+        </dl>
+      </section>
+
+      <section className="card receipt-settings">
+        <h3>Receipt Settings</h3>
+        <p className="workspace-page-description">
+          Preview templates with sample values. Previews do not contain real patient information.
+        </p>
+        <div className="receipt-template-previews">
+          {(["thermal", "invoice", "fullpage"] as const).map((template) => (
+            <article key={template} className="receipt-template-preview">
+              <h4>{template === "thermal" ? "Compact Thermal Receipt" : template === "invoice" ? "Diagnostic Invoice" : "Full-Page Premium Receipt"}</h4>
+              <Receipt template={template} data={previewData} />
+            </article>
+          ))}
         </div>
-      </div>
-      <form action={action}>
-        <input type="hidden" name="logoDataUrl" value={logoPreview} />
-        <ActionMessage state={state} />
-        <div className="fg">
-          <div><label>Lab name</label><input name="name" defaultValue={values.name} required /></div>
-          <div><label>City</label><input name="city" defaultValue={values.city} /></div>
-          <div><label>Phone</label><input name="phone" defaultValue={values.phone} /></div>
-          <div><label>Email</label><input name="email" type="email" defaultValue={values.email} /></div>
-          <div><label>Currency</label><input name="currency" defaultValue={values.currency} minLength={3} maxLength={3} required /></div>
-          <div><label>Timezone</label><input name="timezone" defaultValue={values.timezone} required /></div>
-          <div>
-            <label>Receipt format</label>
-            <select name="receiptFormat" defaultValue={values.receipt_format}>
-              <option value="thermal_80mm">Thermal 80mm</option>
-              <option value="a4_lab_memo">A4 lab memo</option>
-            </select>
-          </div>
-          <div className="full"><label>Address</label><input name="address" defaultValue={values.address} /></div>
-          <div className="full"><label>Receipt footer</label><input name="receiptFooter" maxLength={500} defaultValue={values.receipt_footer} /></div>
-        </div>
-        <div className="mf">
-          <button className="btn" type="submit" disabled={pending}>
-            {pending ? "Saving…" : "Save settings"}
-          </button>
-        </div>
-      </form>
-    </section>
+        <form action={action}>
+          <ActionMessage state={state} />
+          <fieldset disabled={!canManage} className="receipt-settings-fields">
+            <legend>Active receipt design and print formats</legend>
+            <label>Active template
+              <select name="template" defaultValue={receiptSettings.template_id}>
+                <option value="thermal">Compact Thermal Receipt</option>
+                <option value="invoice">Diagnostic Invoice (Letterhead)</option>
+                <option value="fullpage">Full-Page Premium Receipt</option>
+              </select>
+            </label>
+            <fieldset className="receipt-format-options">
+              <legend>Allowed print formats</legend>
+              {formatChoices.map((format) => (
+                <label key={format.value} className="receipt-format-choice">
+                  <input
+                    type="checkbox"
+                    name="allowedFormats"
+                    value={format.value}
+                    defaultChecked={receiptSettings.allowed_formats.includes(format.value)}
+                  />
+                  {format.label}
+                </label>
+              ))}
+            </fieldset>
+            <div className="fg">
+              <div className="full">
+                <label>Terms (one per line)</label>
+                <textarea name="terms" maxLength={2400} defaultValue={receiptSettings.terms.join("\n")} />
+              </div>
+              <div className="full">
+                <label>Patient instructions</label>
+                <textarea name="instructions" maxLength={1000} defaultValue={receiptSettings.instructions} />
+              </div>
+              <div><label>Thank-you message</label><input name="thankYou" maxLength={240} defaultValue={receiptSettings.thank_you} required /></div>
+              <div><label>Signatory name</label><input name="signatoryName" maxLength={120} defaultValue={receiptSettings.signatory_name} /></div>
+              <div><label>Signatory title</label><input name="signatoryTitle" maxLength={120} defaultValue={receiptSettings.signatory_title} /></div>
+            </div>
+          </fieldset>
+          {canManage ? (
+            <div className="mf">
+              <button className="btn" type="submit" disabled={pending}>
+                {pending ? "Saving…" : "Save Receipt Settings"}
+              </button>
+            </div>
+          ) : <p className="workspace-page-description">Your role can view but not change Receipt Settings.</p>}
+        </form>
+      </section>
+    </>
   );
 }
 

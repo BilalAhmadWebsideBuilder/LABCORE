@@ -14,6 +14,10 @@ export type PlatformLabRow = {
   name: string;
   slug: string;
   status: string;
+  city?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
   currency?: string;
   timezone?: string;
   logo_path?: string | null;
@@ -431,6 +435,22 @@ function EditLabForm({ lab, onClose }: { lab: PlatformLabRow; onClose: () => voi
         <div>
           <label>Lab name *</label>
           <input name="name" required minLength={2} maxLength={120} defaultValue={lab.name} />
+        </div>
+        <div>
+          <label>City</label>
+          <input name="city" maxLength={80} defaultValue={lab.city ?? ""} />
+        </div>
+        <div>
+          <label>Phone</label>
+          <input name="phone" type="tel" maxLength={32} defaultValue={lab.phone ?? ""} />
+        </div>
+        <div>
+          <label>Lab email</label>
+          <input name="email" type="email" maxLength={254} defaultValue={lab.email ?? ""} />
+        </div>
+        <div className="full">
+          <label>Address</label>
+          <input name="address" maxLength={240} defaultValue={lab.address ?? ""} />
         </div>
         <div>
           <label>Currency *</label>

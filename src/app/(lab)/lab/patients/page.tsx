@@ -49,7 +49,9 @@ export default async function PatientsPage() {
     { data: patients, error },
     { data: invoices },
     { data: payments },
-    { data: canPay },
+    { data: canPay, error: paymentPermissionError },
+    { data: canReadBilling, error: billingReadError },
+    { data: labSettings, error: settingsError },
   ] = await Promise.all([
     supabase
       .from("patients")
@@ -60,8 +62,10 @@ export default async function PatientsPage() {
       .limit(100),
     supabase
       .from("invoices")
-      .select("id, patient_id, invoice_number, total, created_at")
+      .select("id, patient_id, invoice_number, total, created_at, status")
       .eq("lab_id", membership.labId)
+      .neq("status", "void")
+      .neq("status", "credited")
       .order("created_at", { ascending: false })
       .limit(500),
     supabase
@@ -73,10 +77,45 @@ export default async function PatientsPage() {
       target_lab: membership.labId,
       target_permission: "billing.manage",
     }),
+    supabase.rpc("has_lab_permission", {
+      target_lab: membership.labId,
+      target_permission: "billing.read",
+    }),
+    supabase.from("lab_settings").select("currency").eq("lab_id", membership.labId).maybeSingle(),
   ]);
 
   if (error) {
     throw new Error(`Could not load patient records: ${error.message}`);
+  }
+  if (paymentPermissionError) {
+    throw new Error(`Could not verify patient payment access: ${paymentPermissionError.message}`);
+  }
+  if (billingReadError) {
+    throw new Error(`Could not verify billing summary access: ${billingReadError.message}`);
+  }
+  if (settingsError) {
+    throw new Error(`Could not load laboratory currency: ${settingsError.message}`);
+  }
+
+  const currency = labSettings?.currency ?? "PKR";
+  const rangeTo = new Date().toISOString().slice(0, 10);
+  const rangeFromAnchor = new Date(`${rangeTo}T12:00:00Z`);
+  rangeFromAnchor.setUTCDate(rangeFromAnchor.getUTCDate() - 29);
+  const rangeFrom = rangeFromAnchor.toISOString().slice(0, 10);
+  let totalReceivables: number | null = null;
+  if (canReadBilling) {
+    const { data: finance, error: financeError } = await supabase.rpc("lab_financial_summary", {
+      p_lab_id: membership.labId,
+      p_from: rangeFrom,
+      p_to: rangeTo,
+    });
+    if (financeError) {
+      const message = getDatabaseSetupMessage(financeError);
+      if (message) return <DatabaseSetupNotice message={message} />;
+      throw new Error(`Could not load laboratory receivables: ${financeError.message}`);
+    }
+    const summary = finance as { outstanding?: number | string } | null;
+    totalReceivables = Number(summary?.outstanding ?? 0);
   }
 
   const paidByInvoice = new Map<string, number>();
@@ -108,9 +147,16 @@ export default async function PatientsPage() {
         </div>
         <span className="workspace-count-badge">{patients.length} recent records</span>
       </div>
+      {totalReceivables !== null && (
+        <section className="card patient-finance-summary">
+          <span>Laboratory receivables</span>
+          <strong>{currency} {totalReceivables.toLocaleString()}</strong>
+        </section>
+      )}
       <PatientDirectory
         patients={patients ?? []}
         invoices={invoiceSummaries}
+        currency={currency}
         canRegister={canRegister === true}
         canPay={canPay === true}
       />

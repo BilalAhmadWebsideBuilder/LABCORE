@@ -22,6 +22,7 @@ export type DashboardReagent = {
 type DashboardViewProps = {
   userName: string;
   userRole: string;
+  currency: string;
   todayCollection: number;
   invoiceCount: number;
   samplesInProgress: number;
@@ -35,21 +36,12 @@ type DashboardViewProps = {
   canViewProfit: boolean;
   recentInvoices: DashboardInvoice[];
   reagentAlerts: DashboardReagent[];
-  samplePipeline: {
-    collected: number;
-    processing: number;
-    done: number;
-  };
-  departmentRevenue: { name: string; amount: number; percentage: number; color: string }[];
-  collections7Days: { day: string; value: number; isToday?: boolean }[];
-  total7DaySum: number;
-  dailyAverage: number;
-  bestDay: string;
 };
 
 export function DashboardView({
   userName,
   userRole,
+  currency,
   todayCollection,
   invoiceCount,
   samplesInProgress,
@@ -63,13 +55,8 @@ export function DashboardView({
   canViewProfit,
   recentInvoices,
   reagentAlerts,
-  samplePipeline,
-  departmentRevenue,
-  collections7Days,
-  total7DaySum,
-  dailyAverage,
-  bestDay,
 }: DashboardViewProps) {
+  const money = (amount: number) => `${currency} ${amount.toLocaleString()}`;
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -81,7 +68,7 @@ export function DashboardView({
 
   function handleCloseDay() {
     showToast(
-      `Day closed. Collected PKR ${todayCollection.toLocaleString()} across ${invoiceCount} invoices`
+      `Day closed. Collected ${money(todayCollection)} across ${invoiceCount} invoices`
     );
   }
 
@@ -118,23 +105,6 @@ export function DashboardView({
     estimatedProfit,
   ]);
 
-  const maxVal7Days = Math.max(...collections7Days.map((d) => d.value), 1);
-  const totalPipeline =
-    samplePipeline.collected + samplePipeline.processing + samplePipeline.done || 1;
-
-  // Donut gradient conic definition
-  const conicStops = departmentRevenue.map((d, i) => {
-    const from = departmentRevenue
-      .slice(0, i)
-      .reduce((sum, item) => sum + item.percentage, 0);
-    const to = from + d.percentage;
-    return `${d.color} ${from}% ${to}%`;
-  });
-  const donutGradient =
-    conicStops.length > 0 ? `conic-gradient(${conicStops.join(", ")})` : "conic-gradient(#2563eb 0% 100%)";
-
-  const totalDeptRevenue = departmentRevenue.reduce((acc, d) => acc + d.amount, 0);
-
   return (
     <div className="pg">
       {/* Toast popup */}
@@ -157,14 +127,14 @@ export function DashboardView({
         <div className="st m">
           <i className="si2">💰</i>
           <span>Today’s collection</span>
-          <div data-value={todayCollection} data-prefix="PKR ">
-            PKR {todayCollection.toLocaleString()}
+          <div data-value={todayCollection} data-prefix={`${currency} `}>
+            {money(todayCollection)}
           </div>
         </div>
 
         <div className="st v">
           <i className="si2">🧾</i>
-          <span>Invoices</span>
+          <span>Invoices today</span>
           <div data-value={invoiceCount}>{invoiceCount}</div>
         </div>
 
@@ -184,8 +154,8 @@ export function DashboardView({
           <div className="st o">
             <i className="si2">💳</i>
             <span>Receivables</span>
-            <div data-value={totalReceivables} data-prefix="PKR ">
-              PKR {totalReceivables.toLocaleString()}
+            <div data-value={totalReceivables} data-prefix={`${currency} `}>
+              {money(totalReceivables)}
             </div>
           </div>
         )}
@@ -207,8 +177,8 @@ export function DashboardView({
                 Setup required (migration 018)
               </div>
             ) : (
-              <div data-value={estimatedProfit ?? 0} data-prefix="PKR ">
-                PKR {(estimatedProfit ?? 0).toLocaleString()}
+              <div data-value={estimatedProfit ?? 0} data-prefix={`${currency} `}>
+                {money(estimatedProfit ?? 0)}
               </div>
             )}
           </div>
@@ -245,144 +215,8 @@ export function DashboardView({
         )}
       </div>
 
-      {/* Extra Dashboard Panels Grid */}
+      {/* Dashboard support panels */}
       <div className="gr2">
-        {/* Collections, last 7 days */}
-        {canViewProfit && (
-          <div className="card">
-            <h3 className="m-0 mb-2.5 text-[15px] font-bold text-[var(--ink)]">
-              Collections, last 7 days
-            </h3>
-            <div className="flex gap-4 flex-wrap mb-2.5 text-[13px] text-[var(--mut)]">
-              <span>
-                Total <b className="text-[var(--ink)]">PKR {total7DaySum.toLocaleString()}</b>
-              </span>
-              <span>
-                Daily average{" "}
-                <b className="text-[var(--ink)]">PKR {dailyAverage.toLocaleString()}</b>
-              </span>
-              <span>
-                Best day <b className="text-[var(--ink)]">{bestDay}</b>
-              </span>
-            </div>
-
-            <div className="ch">
-              {collections7Days.map((item, i) => {
-                const heightPct = Math.max(4, Math.round((item.value / maxVal7Days) * 100));
-                return (
-                  <div
-                    key={item.day}
-                    className={item.isToday ? "td" : ""}
-                    style={{
-                      height: `${heightPct}%`,
-                      animationDelay: `${i * 0.09}s`,
-                    }}
-                  >
-                    <span>
-                      {item.value >= 1000
-                        ? `${Math.round(item.value / 100) / 10}k`
-                        : item.value}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="cl">
-              {collections7Days.map((item) => (
-                <span
-                  key={item.day}
-                  style={item.isToday ? { fontWeight: 700, color: "var(--ink)" } : undefined}
-                >
-                  {item.day}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Revenue by department donut */}
-        {canViewProfit && (
-          <div className="card">
-            <h3 className="m-0 mb-2.5 text-[15px] font-bold text-[var(--ink)]">
-              Revenue by department
-            </h3>
-            {departmentRevenue.length > 0 ? (
-              <div className="flex gap-5 items-center flex-wrap pt-2">
-                <div className="dn" style={{ background: donutGradient }}>
-                  <span>PKR {totalDeptRevenue.toLocaleString()}</span>
-                </div>
-                <div className="lgd flex-1 min-w-[160px]">
-                  {departmentRevenue.map((d, i) => (
-                    <p key={d.name} style={{ animationDelay: `${0.3 + i * 0.12}s` }}>
-                      <span
-                        style={{
-                          display: "inline-block",
-                          width: 11,
-                          height: 11,
-                          borderRadius: 3,
-                          background: d.color,
-                          marginRight: 6,
-                        }}
-                      />
-                      {d.name} · <b>PKR {d.amount.toLocaleString()}</b> ({d.percentage}%)
-                    </p>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="em">No sales yet.</div>
-            )}
-          </div>
-        )}
-
-        {/* Sample Pipeline */}
-        <div className="card">
-          <h3 className="m-0 mb-2.5 text-[15px] font-bold text-[var(--ink)]">Sample pipeline</h3>
-          <div className="flex flex-col gap-3 pt-1">
-            <div>
-              <div className="flex justify-between text-xs font-medium mb-1">
-                <span>Collected</span>
-                <b>{samplePipeline.collected}</b>
-              </div>
-              <div className="pr">
-                <i
-                  style={{
-                    width: `${Math.round((samplePipeline.collected / totalPipeline) * 100)}%`,
-                  }}
-                />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between text-xs font-medium mb-1">
-                <span>Processing</span>
-                <b>{samplePipeline.processing}</b>
-              </div>
-              <div className="pr">
-                <i
-                  style={{
-                    width: `${Math.round((samplePipeline.processing / totalPipeline) * 100)}%`,
-                  }}
-                />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between text-xs font-medium mb-1">
-                <span>Done</span>
-                <b>{samplePipeline.done}</b>
-              </div>
-              <div className="pr">
-                <i
-                  style={{
-                    width: `${Math.round((samplePipeline.done / totalPipeline) * 100)}%`,
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
         {/* Stock Alerts Card */}
         {canViewStock && (
           <div className="card">
@@ -444,7 +278,7 @@ export function DashboardView({
         )}
 
         {/* Recent Invoices */}
-        <div className="card">
+        <div className="card dashboard-recent-invoices">
           <h3 className="m-0 mb-2.5 text-[15px] font-bold text-[var(--ink)]">Recent invoices</h3>
           {recentInvoices.length > 0 ? (
             <div className="w">
@@ -463,7 +297,7 @@ export function DashboardView({
                         <b>{v.no}</b>
                       </td>
                       <td>{v.patientName}</td>
-                      <td>PKR {v.total.toLocaleString()}</td>
+                      <td>{money(v.total)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -4,7 +4,7 @@
 .rc h1,.rc h2,.rc h3,.rc h4,.rc p{margin:0}
 .rc hr{border:0;border-top:1px dashed var(--rc-line);margin:8px 0}
 .rc-head{display:flex;gap:12px;align-items:center}.rc-head.c{flex-direction:column;text-align:center;gap:4px}
-.rc-logo{width:56px;height:56px;object-fit:contain}
+.rc-logo{width:56px;height:56px;object-fit:contain;background:#081b3d;border-radius:12px;padding:4px}
 .rc-head h1{font-size:18px;font-weight:700}.rc-head p{color:var(--rc-mut);font-size:11px}
 .rc-kv{display:flex;justify-content:space-between;gap:10px;padding:2px 0}.rc-kv span{color:var(--rc-mut)}.rc-kv.big{font-size:14px;border-top:1px solid var(--rc-ink);margin-top:4px;padding-top:6px}.rc-kv.big span{color:var(--rc-ink);font-weight:700}
 .rc-line{display:flex;justify-content:space-between;gap:10px;padding:3px 0}.rc-line small{display:block;color:var(--rc-mut)}
