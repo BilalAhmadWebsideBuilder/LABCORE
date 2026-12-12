@@ -11,7 +11,7 @@
 - [ ] T8 / R1, P1-P2: reagent stock actions, full patient information/payment UI and invoice history polish. **PARTIAL/BLOCKED: code is present; live checks require Supabase.**
 - [ ] T9 / X1-X3, X5-X6: headings, shared spacing, customer Help, sidebar footer, print-request loading state and responsive/dark-mode polish. **PARTIAL/BLOCKED: code changes exist; viewport screenshots remain blocked.**
 - [ ] Write and run focused pgTAP/Playwright tests; run lint, typecheck, test and build; record exact evidence in PROGRESS.md. **BLOCKED: Docker unavailable, Playwright auth unavailable; lint/typecheck/build pass.**
-- [ ] Commit completed task groups on fix/restore-v3-look; leave unrelated user changes intact and do not push.
+- [x] Commit completed task groups on fix/restore-v3-look; leave unrelated user changes intact and do not push.
 - [ ] T9 / X1-X3, X5-X6: headings, shared spacing, customer Help, sidebar footer, print-request loading state and responsive/dark-mode polish.
 - [ ] Write and run focused pgTAP/Playwright tests; run lint, typecheck, test and build; record exact evidence in PROGRESS.md.
 - [ ] Commit completed task groups on fix/restore-v3-look; leave unrelated user changes intact and do not push.

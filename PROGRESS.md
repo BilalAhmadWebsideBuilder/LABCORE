@@ -35,6 +35,7 @@ Validation:
 - `npm run build` — passed after shell notification changes.
 - `git diff --check` — passed after shell notification and identity migration changes.
 - `npm test` — blocked: local PostgreSQL connection to `127.0.0.1:54322` refused. `npx supabase status` and `docker ps` report Docker Desktop Linux engine pipe missing. No hosted database was used.
+- `npx supabase status` — blocked: Docker named pipe `//./pipe/dockerDesktopLinuxEngine` was not found.
 - Browser visual/functional checks — not completed; authenticated screenshots and the billing acceptance flow remain unverified.
 - Database migration/RPC checks — not run; migrations 021–027 are unverified and unapplied.
 
