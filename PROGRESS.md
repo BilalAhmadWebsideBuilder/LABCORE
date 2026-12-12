@@ -31,8 +31,8 @@ The phase checklist below is pre-existing project documentation, not evidence th
 Validation:
 
 - `npm run lint` — passed, 0 errors and 6 warnings (4 unused action-state parameters; 2 `<img>` optimization warnings).
-- `npm run typecheck` — passed after shell notification and identity migration changes.
-- `npm run build` — passed after shell notification changes.
+- `npm run typecheck` — passed in the final verification run.
+- `npm run build` — passed in the final verification run.
 - `git diff --check` — passed after shell notification and identity migration changes.
 - `npm test` — blocked: local PostgreSQL connection to `127.0.0.1:54322` refused. `npx supabase status` and `docker ps` report Docker Desktop Linux engine pipe missing. No hosted database was used.
 - `npx supabase status` — blocked: Docker named pipe `//./pipe/dockerDesktopLinuxEngine` was not found.
