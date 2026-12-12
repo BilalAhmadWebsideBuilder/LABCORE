@@ -12,12 +12,12 @@ begin
 
   return (
     select jsonb_build_object(
-      'collected', count(*) filter (where sample.status in ('pending', 'collected')),
-      'processing', count(*) filter (where sample.status = 'processing'),
-      'done', count(*) filter (where sample.status = 'done')
+      'collected', count(*) filter (where order_item.status in ('test_scheduled','sample_collected','registered')),
+      'processing', count(*) filter (where order_item.status in ('in_progress','awaiting_doctor_review','additional_information_required')),
+      'done', count(*) filter (where order_item.status in ('report_available'))
     )
-    from public.samples sample
-    where sample.lab_id = p_lab_id
+    from public.order_items order_item
+    where order_item.lab_id = p_lab_id
   );
 end;
 $$;

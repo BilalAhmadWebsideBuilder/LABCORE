@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ALL_KEYS, MODULE_LABEL, ACTION_LABEL } from "@/lib/permissions";
 import { CrudTableModal, type CrudField, type CrudRow } from "@/components/crud/CrudTableModal";
 import {
   printReceipt,
@@ -160,9 +161,12 @@ export type StaffRow = {
   user_id: string;
   full_name: string;
   phone: string | null;
+  email: string | null;
+  email_confirmed: boolean;
   role: string;
   active: boolean;
   page_keys: string[];
+  permission_keys: string[];
 };
 export type PrintRequestRow = {
   id: string;
@@ -252,6 +256,15 @@ const defaultPages: Record<string, string[]> = {
   technician: ["dashboard", "samples", "reports", "help"],
   billing_staff: ["dashboard", "invoice_history", "patients", "expenses", "analytics", "help"],
   reporting_doctor: ["dashboard", "reports", "patients", "help"],
+};
+
+const staffRoleLabels: Record<string, string> = {
+  lab_admin: "Lab Admin",
+  lab_manager: "Lab Manager",
+  receptionist: "Receptionist",
+  technician: "Technician",
+  billing_staff: "Billing Staff",
+  reporting_doctor: "Reporting Doctor",
 };
 
 function ActionMessage({ state }: { state: { error: string | null; success: string | null } }) {
@@ -2184,7 +2197,7 @@ export function StaffManager({ staff }: { staff: StaffRow[] }) {
   const visible = staff.filter((m) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    return `${m.full_name} ${m.role} ${m.phone ?? ""}`.toLowerCase().includes(q);
+    return `${m.full_name} ${m.email ?? ""} ${m.role} ${m.phone ?? ""}`.toLowerCase().includes(q);
   });
 
   return (
@@ -2209,6 +2222,7 @@ export function StaffManager({ staff }: { staff: StaffRow[] }) {
               <thead>
                 <tr>
                   <th>Name</th>
+                  <th>Email</th>
                   <th>Phone</th>
                   <th>Role</th>
                   <th>Access</th>
@@ -2219,9 +2233,10 @@ export function StaffManager({ staff }: { staff: StaffRow[] }) {
               <tbody>
                 {visible.map((member) => (
                   <tr key={member.user_id}>
-                    <td><b>{member.full_name || "Invited staff"}</b></td>
+                    <td><b>{member.full_name || member.email || "Invitation pending"}</b></td>
+                    <td>{member.email || "–"}</td>
                     <td>{member.phone || "–"}</td>
-                    <td style={{ textTransform: "capitalize" }}>{member.role.replaceAll("_", " ")}</td>
+                    <td>{staffRoleLabels[member.role] ?? member.role}</td>
                     <td>
                       <span className="bd">
                         {(member.page_keys.length || (defaultPages[member.role] ?? []).length)} pages
@@ -2229,7 +2244,9 @@ export function StaffManager({ staff }: { staff: StaffRow[] }) {
                     </td>
                     <td>
                       <span className={`bd ${member.active ? "" : "b"}`}>
-                        {member.active ? "Active" : "Inactive"}
+                        {member.active
+                          ? member.email_confirmed ? "Active" : "Invitation pending"
+                          : "Inactive"}
                       </span>
                     </td>
                     <td>
@@ -2308,7 +2325,7 @@ function InviteStaffForm({ onClose }: { onClose: () => void }) {
           <label>Role *</label>
           <select name="role" value={role} onChange={(event) => changeRole(event.target.value)}>
             {Object.keys(defaultPages).map((value) => (
-              <option key={value} value={value}>{value.replaceAll("_", " ")}</option>
+              <option key={value} value={value}>{staffRoleLabels[value] ?? value}</option>
             ))}
           </select>
         </div>
@@ -2337,6 +2354,19 @@ function InviteStaffForm({ onClose }: { onClose: () => void }) {
           </label>
         ))}
       </div>
+      <h4 style={{ margin: "16px 0 4px" }}>Action permissions</h4>
+      <p className="em" style={{ padding: "0 0 8px", fontSize: 13 }}>
+        Page access and action permissions are separate. The role can be refined after the invitation is created.
+      </p>
+      <div className="pks">
+        {ALL_KEYS.map((permission) => (
+          <label className="pk" key={permission}>
+            <input type="checkbox" name="permissionKeys" value={permission} />
+            <span className="bx">✓</span>
+            <span>{permission.includes(".") ? `${permission.split(".")[0]} · ${permission.split(".").slice(1).join(".")}` : permission}</span>
+          </label>
+        ))}
+      </div>
 
       <div className="mf">
         <button type="button" className="btn g" onClick={onClose}>Cancel</button>
@@ -2354,6 +2384,7 @@ function StaffAccessForm({ member, onClose }: { member: StaffRow; onClose: () =>
   const [role, setRole] = useState(member.role);
   const initialPages = member.page_keys.length > 0 ? member.page_keys : (defaultPages[member.role] ?? defaultPages.receptionist);
   const [selectedPages, setSelectedPages] = useState<string[]>(initialPages);
+  const [selectedPermissions, setSelectedPermissions] = useState<string[]>(member.permission_keys ?? []);
 
   return (
     <div>
@@ -2377,7 +2408,7 @@ function StaffAccessForm({ member, onClose }: { member: StaffRow; onClose: () =>
               }}
             >
               {Object.keys(defaultPages).map((value) => (
-                <option key={value} value={value}>{value.replaceAll("_", " ")}</option>
+                <option key={value} value={value}>{staffRoleLabels[value] ?? value}</option>
               ))}
             </select>
           </div>
@@ -2400,6 +2431,31 @@ function StaffAccessForm({ member, onClose }: { member: StaffRow; onClose: () =>
               />
               <span className="bx">✓</span>
               <span>{label}</span>
+            </label>
+          ))}
+        </div>
+
+        <h4 style={{ margin: "16px 0 4px" }}>View / Add / Edit / Delete / Manage permissions</h4>
+        <div className="pks" style={{ marginTop: 8 }}>
+          {ALL_KEYS.map((permission) => (
+            <label className="pk" key={permission}>
+              <input
+                type="checkbox"
+                name="permissionKeys"
+                value={permission}
+                checked={selectedPermissions.includes(permission)}
+                onChange={(event) => setSelectedPermissions((current) =>
+                  event.target.checked
+                    ? [...current, permission]
+                    : current.filter((key) => key !== permission),
+                )}
+              />
+              <span className="bx">✓</span>
+              <span>
+                {permission.includes(".")
+                  ? `${MODULE_LABEL[permission.split(".")[0] as keyof typeof MODULE_LABEL] ?? permission.split(".")[0]} · ${ACTION_LABEL[permission.split(".")[1] as keyof typeof ACTION_LABEL] ?? permission.split(".").slice(1).join(".")}`
+                  : permission}
+              </span>
             </label>
           ))}
         </div>
@@ -2598,15 +2654,15 @@ export function DemoDataManager({ hasDemoData }: { hasDemoData: boolean }) {
     <section className="workspace-card">
       <h2>Demo data</h2>
       <p className="workspace-page-description">
-        Load sample departments, tests, patients, invoices, stock, and expenses to explore the workspace, or remove
-        all demo data to reset your laboratory to a fresh state. Only real records you created are kept.
+        Load sample departments, tests, patients, invoices, stock, and expenses to explore the workspace. Remove only
+        tagged demo records; any demo record referenced by real activity is kept.
       </p>
       <ActionMessage state={loadState} />
       <ActionMessage state={removeState} />
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 10 }}>
         <form action={loadAction}>
-          <button className="btn" type="submit" disabled={busy || hasDemoData}>
-            {loadPending ? "Loading demo data…" : hasDemoData ? "Demo data loaded" : "Load demo data"}
+          <button className="btn" type="submit" disabled={busy}>
+            {loadPending ? "Loading demo data…" : hasDemoData ? "Load or refresh demo data" : "Load demo data"}
           </button>
         </form>
         <form action={removeAction}>

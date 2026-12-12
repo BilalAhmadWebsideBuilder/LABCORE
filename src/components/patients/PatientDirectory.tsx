@@ -203,6 +203,9 @@ export function PatientDirectory({
                   <span className="av">{patient.full_name.trim().charAt(0).toUpperCase() || "P"}</span>
                   <span>
                     <b>{patient.full_name}</b>
+                    {patient.patient_code.startsWith("DEMO-") && (
+                      <span className="bd" style={{ marginLeft: 6 }}>Demo</span>
+                    )}
                     <br />
                     <small style={{ color: "var(--mut)" }}>
                       {patient.patient_code} · {patient.phone || "No phone"}
@@ -223,7 +226,12 @@ export function PatientDirectory({
                   {selectedPatient.full_name.trim().charAt(0).toUpperCase() || "P"}
                 </div>
                 <div>
-                  <h3 style={{ margin: 0 }}>{selectedPatient.full_name}</h3>
+                  <h3 style={{ margin: 0 }}>
+                    {selectedPatient.full_name}
+                    {selectedPatient.patient_code.startsWith("DEMO-") && (
+                      <span className="bd" style={{ marginLeft: 8, verticalAlign: "middle" }}>Demo</span>
+                    )}
+                  </h3>
                   <small style={{ color: "var(--mut)" }}>{selectedPatient.patient_code}</small>
                 </div>
               </div>

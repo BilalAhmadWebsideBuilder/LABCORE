@@ -873,7 +873,7 @@ export default async function WorkspaceSectionPage({
       { data: settings, error: settingsError },
       { data: canManage, error: manageError },
       { data: receiptSettingsData, error: receiptSettingsError },
-      demoCheck,
+      demoChecks,
     ] =
       await Promise.all([
         supabase.from("labs").select("name, city, phone, email, address, receipt_format, receipt_footer")
@@ -883,10 +883,19 @@ export default async function WorkspaceSectionPage({
         checkPermission(supabase, membership.labId, "settings.manage"),
         supabase.rpc("get_lab_receipt_settings", { p_lab_id: membership.labId }),
         isLabAdmin
-          ? supabase.from("patients").select("id").eq("lab_id", membership.labId).like("patient_code", "DEMO-%").limit(1)
-          : Promise.resolve({ data: [], error: null }),
+          ? Promise.all([
+              supabase.from("service_categories").select("id").eq("lab_id", membership.labId).eq("is_demo", true).limit(1),
+              supabase.from("services").select("id").eq("lab_id", membership.labId).eq("is_demo", true).limit(1),
+              supabase.from("patients").select("id").eq("lab_id", membership.labId).eq("is_demo", true).limit(1),
+              supabase.from("referring_doctors").select("id").eq("lab_id", membership.labId).eq("is_demo", true).limit(1),
+              supabase.from("reagent_stock").select("id").eq("lab_id", membership.labId).eq("is_demo", true).limit(1),
+              supabase.from("expenses").select("id").eq("lab_id", membership.labId).eq("is_demo", true).limit(1),
+              supabase.from("invoices").select("id").eq("lab_id", membership.labId).eq("is_demo", true).limit(1),
+            ])
+          : Promise.resolve([]),
       ]);
-    const error = labError ?? settingsError ?? manageError ?? receiptSettingsError;
+    const demoCheckError = demoChecks.find((result) => result.error)?.error;
+    const error = labError ?? settingsError ?? manageError ?? receiptSettingsError ?? demoCheckError;
     if (error) return setupNotice(error);
     const values = {
       name: lab?.name ?? "",
@@ -916,7 +925,7 @@ export default async function WorkspaceSectionPage({
       signatory_name: string;
       signatory_title: string;
     };
-    const hasDemoData = (demoCheck.data?.length ?? 0) > 0;
+    const hasDemoData = demoChecks.some((result) => (result.data?.length ?? 0) > 0);
     return (
       <div className="workspace-page">
         <PageHeading section={moduleKey} />

@@ -12,14 +12,14 @@ The phase checklist below is pre-existing project documentation, not evidence th
 | B4 | PARTIAL | Department headings, Add to Cart labels, quantity controls, discount checks, payment status, and thermal/A4 receipt templates are in code. Receipt settings are not wired into receipt-format authorization; the RPC has not run. |
 | B5 | PARTIAL | Billing reads `services.sample_type` and actual turnaround data. The migration is unapplied and catalog records are not verified. |
 | B6 | NOT VERIFIED | Search/filter controls remain; mobile and full-width control appearance were not visually checked. |
-| B7 | PARTIAL | The supplied 43-test/14-patient demo data module is copied to `src/lib/demo-data.ts`; the loader still does not consume it. |
+| B7 | PARTIAL | The supplied 43-test/14-patient demo data module is copied and wired into the tagged demo loader; migration, load, invoice and removal checks remain blocked. |
 | N1-N5 | SEEN IN CODE ONLY | Financial summary is shared across dashboard, analytics, patients and invoice history. Today’s collection is separate from range revenue; currency/date formatting and a focused SQL test are present. DB and cross-screen assertions are blocked. |
 | S1-S4 | SEEN IN CODE ONLY | Compact sample cards, filters, assignment/rejection UI and forward workflow are implemented with migration 022. DB and visual checks are blocked. |
 | I1-I4 | SEEN IN CODE ONLY | Read-only identity UI, LabCore fallback, three receipt previews/settings, direct-update RLS policy, trigger and developer-only logo RPC are implemented across migrations 025/027. Not applied or browser-verified. |
 | D1-D4 | PARTIAL | Dashboard has a four-column desktop stat grid and recent invoice table sizing; the three charts moved to Analytics with a pipeline RPC. Demo stock data is not connected and screenshots are blocked. |
-| U1-U3 | NOT DONE | The supplied permission model is copied to `src/lib/permissions.ts` but not integrated; staff email/pending invite investigation remains. |
+| U1-U3 | SEEN IN CODE ONLY | The supplied permission model is integrated as a UI matrix source and migration 030 adds per-user overrides; staff email/status and role labels are extended. Enforcement/screenshot checks remain blocked. |
 | R1 | SEEN IN CODE ONLY | Opening quantity and receive/adjust actions are implemented with migration 024. DB/browser verification is blocked. |
-| P1-P2 | PARTIAL | Patient balances are shared-summary based; full patient profile fields and invoice-history interaction/layout remain incomplete. |
+| P1-P2 | SEEN IN CODE ONLY | Patient demo badges, balances, invoice dates and payment UI are present; full live profile/invoice interaction remains blocked. |
 | X1 | SEEN IN CODE ONLY | Removed shared “Laboratory workspace”/section eyebrow text and the header subtitle; no screenshot. |
 | X2 | SEEN IN CODE ONLY | Added shared card padding; no visual verification. |
 | X3 | SEEN IN CODE ONLY | Replaced developer/demo-oriented Help content with customer-facing workflow and support guidance; no screenshot. |

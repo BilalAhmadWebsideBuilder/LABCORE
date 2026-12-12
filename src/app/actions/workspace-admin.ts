@@ -4,6 +4,15 @@ import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireMembership } from "@/lib/auth/authorization";
+import {
+  buildDemoInvoices,
+  DEMO_DEPARTMENTS,
+  DEMO_DOCTORS,
+  DEMO_EXPENSES,
+  DEMO_PATIENTS,
+  DEMO_REAGENTS,
+  DEMO_TESTS,
+} from "@/lib/demo-data";
 import { getDatabaseSetupMessage } from "@/lib/db/migration-status";
 import { getSupabaseEnvironment } from "@/lib/supabase/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -18,6 +27,11 @@ const id = z.uuid();
 
 function message(error: { code?: string; message: string }) {
   return getDatabaseSetupMessage(error) ?? error.message;
+}
+
+function demoFailure(operation: string, error: { code?: string; message: string }): AdminActionState {
+  console.error(`${operation}:`, error);
+  return { ...emptyState, error: `${operation}: ${message(error)}` };
 }
 
 const workspaceRoles = [
@@ -209,10 +223,12 @@ export async function updateStaffAccess(
     userId: id,
     role: z.enum(workspaceRoles),
     pageKeys: z.array(z.string()).min(1).max(20),
+    permissionKeys: z.array(z.string()).max(100),
   }).safeParse({
     userId: formData.get("userId"),
     role: formData.get("role"),
     pageKeys: formData.getAll("pageKeys"),
+    permissionKeys: formData.getAll("permissionKeys"),
   });
   if (!parsed.success) return { ...emptyState, error: "Select a role and at least one page." };
   const membership = await requireMembership(["lab_admin"]);
@@ -232,6 +248,15 @@ export async function updateStaffAccess(
   if (error) {
     console.error("Could not update staff access:", error);
     return { ...emptyState, error: message(error) };
+  }
+  const { error: permissionErrorOverride } = await supabase.rpc("set_staff_permission_overrides", {
+    p_lab_id: membership.labId,
+    p_user_id: parsed.data.userId,
+    p_permission_keys: parsed.data.permissionKeys,
+  });
+  if (permissionErrorOverride) {
+    console.error("Could not update staff permissions:", permissionErrorOverride);
+    return { ...emptyState, error: message(permissionErrorOverride) };
   }
   revalidatePath("/lab/manage-users");
   return { ...emptyState, success: "Staff role and page access updated." };
@@ -421,166 +446,389 @@ export async function loadLabDemoData(
   const supabase = await createSupabaseServerClient();
   const labId = membership.labId;
 
-  const { data: existingDemo } = await adminClient
-    .from("patients")
-    .select("id")
-    .eq("lab_id", labId)
-    .like("patient_code", "DEMO-%")
-    .limit(1);
-
-  if (existingDemo && existingDemo.length > 0) {
-    return { ...emptyState, success: "Demo data is already loaded in this laboratory." };
-  }
-
-  const deptNames = [
-    { name: "Hematology", sort_order: 1 },
-    { name: "Biochemistry", sort_order: 2 },
-    { name: "Immunology", sort_order: 3 },
-    { name: "Clinical Pathology", sort_order: 4 },
-  ];
-
-  const { data: categories, error: catErr } = await adminClient
+  const { data: categories, error: categoryError } = await adminClient
     .from("service_categories")
-    .upsert(
-      deptNames.map((d) => ({ lab_id: labId, ...d })),
-      { onConflict: "lab_id,name" },
-    )
-    .select("id, name");
+    .select("id, name")
+    .eq("lab_id", labId)
+    .is("deleted_at", null);
+  if (categoryError) return demoFailure("Could not read departments", categoryError);
+  const categoryMap = new Map((categories ?? []).map((category) => [category.name, category.id]));
+  for (const [index, department] of DEMO_DEPARTMENTS.entries()) {
+    let categoryId = categoryMap.get(department.name);
+    if (!categoryId) {
+      const { data, error } = await adminClient
+        .from("service_categories")
+        .insert({
+          lab_id: labId,
+          name: department.name,
+          note: department.note,
+          sort_order: index + 1,
+          is_demo: true,
+          demo_key: `department:${department.key}`,
+        })
+        .select("id")
+        .single();
+      if (error) return demoFailure(`Could not create demo department ${department.name}`, error);
+      categoryId = data.id;
+      categoryMap.set(department.name, categoryId);
+    }
+  }
+  const departmentByKey = new Map(DEMO_DEPARTMENTS.map((department) => [department.key, department.name]));
 
-  if (catErr) return { ...emptyState, error: `Could not create demo departments: ${catErr.message}` };
-  const catMap = new Map((categories ?? []).map((c) => [c.name, c.id]));
-
-  const demoTests = [
-    { code: "DEMO-CBC", name: "Complete Blood Count (CBC)", category: "Hematology", price: 900 },
-    { code: "DEMO-GLU", name: "Fasting Blood Glucose", category: "Biochemistry", price: 450 },
-    { code: "DEMO-LFT", name: "Liver Function Test (LFT)", category: "Biochemistry", price: 1500 },
-    { code: "DEMO-TSH", name: "Thyroid Stimulating Hormone (TSH)", category: "Immunology", price: 1200 },
-    { code: "DEMO-UR", name: "Urine Routine Examination", category: "Clinical Pathology", price: 400 },
-  ];
-
-  const { data: insertedServices, error: svcErr } = await adminClient
+  const servicesToSave = DEMO_TESTS.map((test) => ({
+    lab_id: labId,
+    category_id: categoryMap.get(departmentByKey.get(test.dept) ?? "") ?? null,
+    code: `DEMO-${test.code}`,
+    name: test.name,
+    description: test.description,
+    service_type: "laboratory",
+    sample_type: test.sample,
+    price: test.price,
+    duration_minutes: 15,
+    turnaround_minutes: test.etaHours * 60,
+    preparation_instructions: test.fasting ? "Fasting required" : null,
+    active: true,
+    patient_visible: true,
+    is_demo: true,
+    demo_key: `test:${test.code}`,
+  }));
+  const { data: services, error: serviceError } = await adminClient
     .from("services")
-    .upsert(
-      demoTests.map((t) => ({
-        lab_id: labId,
-        category_id: catMap.get(t.category) ?? null,
-        code: t.code,
-        name: t.name,
-        service_type: "laboratory",
-        price: t.price,
-        active: true,
-        patient_visible: true,
-      })),
-      { onConflict: "lab_id,code" },
-    )
-    .select("id, code");
+    .upsert(servicesToSave, { onConflict: "lab_id,code" })
+    .select("id, code, price, category_id");
+  if (serviceError) return demoFailure("Could not create demo tests", serviceError);
+  const serviceMap = new Map((services ?? []).map((service) => [service.code, service]));
+  const departmentNameById = new Map([...categoryMap.entries()].map(([name, categoryId]) => [categoryId, name]));
 
-  if (svcErr) return { ...emptyState, error: `Could not create demo tests: ${svcErr.message}` };
-  const svcMap = new Map((insertedServices ?? []).map((s) => [s.code, s.id]));
-
-  await adminClient.from("referring_doctors").insert([
-    {
+  const doctorMap = new Map<string, string>();
+  for (const doctor of DEMO_DOCTORS) {
+    const demoKey = `doctor:${doctor.key}`;
+    const { data: existing, error: findError } = await adminClient
+      .from("referring_doctors")
+      .select("id")
+      .eq("lab_id", labId)
+      .eq("demo_key", demoKey)
+      .maybeSingle();
+    if (findError) return demoFailure("Could not check demo doctors", findError);
+    const values = {
       lab_id: labId,
-      full_name: "Dr. Tariq Mahmood",
-      clinic: "[Demo] City Medical Center",
-      phone: "0300-1112233",
-      specialty: "Internal Medicine",
-      commission_percent: 10,
-    },
-    {
-      lab_id: labId,
-      full_name: "Dr. Nadia Siddiqui",
-      clinic: "[Demo] Care Diagnostics",
-      phone: "0321-4445566",
-      specialty: "Endocrinology",
-      commission_percent: 12,
-    },
-  ]);
-
-  const { data: demoPatients, error: patErr } = await adminClient
-    .from("patients")
-    .upsert(
-      [
-        { lab_id: labId, patient_code: "DEMO-P01", full_name: "Ayesha Khan", phone: "0300-0001001" },
-        { lab_id: labId, patient_code: "DEMO-P02", full_name: "Hamza Ali", phone: "0300-0001002" },
-        { lab_id: labId, patient_code: "DEMO-P03", full_name: "Noor Fatima", phone: "0300-0001003" },
-      ],
-      { onConflict: "lab_id,patient_code" },
-    )
-    .select("id, patient_code");
-
-  if (patErr) return { ...emptyState, error: `Could not create demo patients: ${patErr.message}` };
-  const patMap = new Map((demoPatients ?? []).map((p) => [p.patient_code, p.id]));
-
-  const future30 = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10);
-  const future10 = new Date(Date.now() + 10 * 86400_000).toISOString().slice(0, 10);
-  const demoReagents = [
-    { name: "Glucose Strips (Demo)", quantity: 3, reorder_level: 8, expiry_date: future10, batch_number: "DEMO-B01", unit_price: 450 },
-    { name: "Urine Strips (Demo)", quantity: 0, reorder_level: 5, expiry_date: future30, batch_number: "DEMO-B02", unit_price: 380 },
-    { name: "CBC Diluent 20L (Demo)", quantity: 14, reorder_level: 4, expiry_date: future30, batch_number: "DEMO-B03", unit_price: 2200 },
-  ];
-  for (const r of demoReagents) {
-    await supabase.rpc("save_lab_reagent", {
-      p_lab_id: labId,
-      p_id: null,
-      p_name: r.name,
-      p_quantity: r.quantity,
-      p_reorder_level: r.reorder_level,
-      p_expiry_date: r.expiry_date,
-      p_supplier: "Demo Supplier",
-      p_batch_number: r.batch_number,
-      p_unit_price: r.unit_price,
-      p_storage: "2–8 °C",
-    });
+      full_name: doctor.name,
+      clinic: doctor.clinic,
+      specialty: doctor.specialty,
+      phone: doctor.phone,
+      commission_percent: doctor.commissionPct,
+      is_demo: true,
+      demo_key: demoKey,
+    };
+    const savedDoctor = existing
+      ? await adminClient.from("referring_doctors").update(values).eq("id", existing.id).select("id").single()
+      : await adminClient.from("referring_doctors").insert(values).select("id").single();
+    if (savedDoctor.error) return demoFailure(`Could not save demo doctor ${doctor.name}`, savedDoctor.error);
+    doctorMap.set(doctor.key, savedDoctor.data.id);
   }
 
-  const todayStr = new Date().toISOString().slice(0, 10);
-  await adminClient.from("expenses").insert([
-    {
+  const today = new Date();
+  const patientRows = DEMO_PATIENTS.map((patient) => {
+    const birthDate = new Date(Date.UTC(today.getUTCFullYear() - patient.age, today.getUTCMonth(), today.getUTCDate()));
+    return {
       lab_id: labId,
-      expense_date: todayStr,
-      category: "Supplies",
-      note: "[Demo] Sample collection tubes & gloves",
-      amount: 650,
-      paid_via: "cash",
-      receipt_number: "DEMO-EXP-01",
-      created_by: membership.userId,
-    },
-    {
-      lab_id: labId,
-      expense_date: todayStr,
-      category: "Utilities",
-      note: "[Demo] Lab backup generator fuel",
-      amount: 500,
-      paid_via: "cash",
-      receipt_number: "DEMO-EXP-02",
-      created_by: membership.userId,
-    },
-  ]);
-
-  const invoicePlans = [
-    { patientCode: "DEMO-P01", serviceCodes: ["DEMO-CBC", "DEMO-GLU"], payment: 1350 },
-    { patientCode: "DEMO-P02", serviceCodes: ["DEMO-LFT"], payment: 1000 },
-    { patientCode: "DEMO-P03", serviceCodes: ["DEMO-TSH", "DEMO-UR"], payment: 1600 },
-  ];
-  for (const plan of invoicePlans) {
-    const pId = patMap.get(plan.patientCode);
-    const sIds = plan.serviceCodes.map((c) => svcMap.get(c)).filter((v): v is string => Boolean(v));
-    if (pId && sIds.length > 0) {
-      await supabase.rpc("create_lab_invoice", {
-        p_lab_id: labId,
-        p_patient_id: pId,
-        p_service_ids: sIds,
-        p_discount: 0,
-        p_discount_reason: null,
-        p_initial_payment: plan.payment,
-        p_payment_method: "cash",
-      });
+      patient_code: `DEMO-${patient.key.toUpperCase()}`,
+      full_name: patient.name,
+      phone: patient.phone,
+      date_of_birth: birthDate.toISOString().slice(0, 10),
+      gender: patient.gender.toLowerCase(),
+      registration_category: patient.category,
+      referring_doctor_id: patient.doctor ? doctorMap.get(patient.doctor) ?? null : null,
+      is_demo: true,
+      demo_key: `patient:${patient.key}`,
+    };
+  });
+  const { data: patients, error: patientError } = await adminClient
+    .from("patients")
+    .upsert(patientRows, { onConflict: "lab_id,patient_code" })
+    .select("id, patient_code");
+  if (patientError) return demoFailure("Could not create demo patients", patientError);
+  const patientMap = new Map(DEMO_PATIENTS.map((patient) => [
+    patient.key,
+    patients?.find((saved) => saved.patient_code === `DEMO-${patient.key.toUpperCase()}`)?.id ?? "",
+  ]));
+  for (const patient of DEMO_PATIENTS) {
+    const patientId = patientMap.get(patient.key);
+    if (!patientId) return { ...emptyState, error: `Could not resolve demo patient ${patient.name}.` };
+    const contacts = [
+      patient.email ? { contact_type: "email", value: patient.email, is_primary: true } : null,
+      patient.address ? { contact_type: "address", value: patient.address, is_primary: true } : null,
+      patient.emergency ? { contact_type: "emergency", value: patient.emergency, is_primary: false } : null,
+    ].filter((contact): contact is NonNullable<typeof contact> => contact !== null);
+    for (const contact of contacts) {
+      const { data: existing, error: contactLookupError } = await adminClient
+        .from("patient_contacts")
+        .select("id")
+        .eq("lab_id", labId)
+        .eq("patient_id", patientId)
+        .eq("contact_type", contact.contact_type)
+        .eq("value", contact.value)
+        .maybeSingle();
+      if (contactLookupError) return demoFailure("Could not check demo patient contact", contactLookupError);
+      if (!existing) {
+        const { error } = await adminClient.from("patient_contacts").insert({
+          lab_id: labId,
+          patient_id: patientId,
+          ...contact,
+        });
+        if (error) return demoFailure("Could not save demo patient contact", error);
+      }
+    }
+    if (patient.clinical) {
+      const demoKey = `patient-note:${patient.key}`;
+      const { data: existingNote, error: noteLookupError } = await adminClient
+        .from("patient_notes")
+        .select("id")
+        .eq("lab_id", labId)
+        .eq("demo_key", demoKey)
+        .maybeSingle();
+      if (noteLookupError) return demoFailure("Could not check demo patient note", noteLookupError);
+      if (existingNote) {
+        const { error } = await adminClient.from("patient_notes")
+          .update({ note: patient.clinical, is_demo: true })
+          .eq("id", existingNote.id)
+          .eq("lab_id", labId);
+        if (error) return demoFailure("Could not update demo patient note", error);
+      } else {
+        const { error } = await adminClient.from("patient_notes").insert({
+          lab_id: labId,
+          patient_id: patientId,
+          author_id: membership.userId,
+          note: patient.clinical,
+          visibility: "clinical",
+          is_demo: true,
+          demo_key: demoKey,
+        });
+        if (error) return demoFailure("Could not create demo patient note", error);
+      }
     }
   }
 
+  const reagentExpiry = (days: number) => {
+    const date = new Date();
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
+  for (const reagent of DEMO_REAGENTS) {
+    const demoKey = `reagent:${reagent.key}`;
+    const { data: existing, error: findError } = await adminClient
+      .from("reagent_stock")
+      .select("id")
+      .eq("lab_id", labId)
+      .eq("demo_key", demoKey)
+      .maybeSingle();
+    if (findError) return demoFailure("Could not check demo reagent", findError);
+    if (existing) continue;
+
+    const { data: reagentId, error: saveError } = await supabase.rpc("save_lab_reagent", {
+      p_lab_id: labId,
+      p_id: null,
+      p_values: {
+        name: reagent.name,
+        reorder_level: reagent.reorder,
+        expiry_date: reagentExpiry(reagent.expiresInDays),
+        supplier: reagent.supplier,
+        batch_number: `DEMO-${reagent.key.toUpperCase()}`,
+        unit_price: reagent.unitPrice,
+        storage: reagent.storage,
+      },
+    });
+    if (saveError) return demoFailure(`Could not save demo reagent ${reagent.name}`, saveError);
+    if (!reagentId) return { ...emptyState, error: `Could not resolve demo reagent ${reagent.name}.` };
+    if (reagent.qty > 0) {
+      const { error: movementError } = await supabase.rpc("record_lab_reagent_movement", {
+        p_lab_id: labId,
+        p_reagent_id: reagentId,
+        p_movement_type: "received",
+        p_quantity: reagent.qty,
+        p_note: "Initial demo stock",
+        p_reference: `DEMO-${reagent.key}`,
+      });
+      if (movementError) return demoFailure(`Could not set demo reagent stock ${reagent.name}`, movementError);
+      const { error: movementTagError } = await adminClient.from("reagent_stock_movements")
+        .update({ is_demo: true, demo_key: `stock-movement:${reagent.key}` })
+        .eq("lab_id", labId)
+        .eq("reagent_id", reagentId)
+        .eq("reference", `DEMO-${reagent.key}`);
+      if (movementTagError) return demoFailure(`Could not tag demo stock movement ${reagent.name}`, movementTagError);
+    }
+    const { error: tagError } = await adminClient.from("reagent_stock")
+      .update({ is_demo: true, demo_key: demoKey })
+      .eq("id", reagentId)
+      .eq("lab_id", labId);
+    if (tagError) return demoFailure(`Could not tag demo reagent ${reagent.name}`, tagError);
+  }
+
+  const expenseToday = new Date();
+  for (const expense of DEMO_EXPENSES) {
+    const demoKey = `expense:${expense.key}`;
+    const { data: existing, error: findError } = await adminClient
+      .from("expenses")
+      .select("id")
+      .eq("lab_id", labId)
+      .eq("demo_key", demoKey)
+      .maybeSingle();
+    if (findError) return demoFailure("Could not check demo expense", findError);
+    if (existing) continue;
+    const expenseDate = new Date(expenseToday);
+    expenseDate.setUTCDate(expenseDate.getUTCDate() - expense.daysAgo);
+    const { error } = await adminClient.from("expenses").insert({
+      lab_id: labId,
+      expense_date: expenseDate.toISOString().slice(0, 10),
+      category: expense.category,
+      note: expense.note,
+      amount: expense.amount,
+      paid_via: expense.via.toLowerCase() === "bank" ? "bank_transfer" : expense.via.toLowerCase(),
+      receipt_number: `DEMO-${expense.key.toUpperCase()}`,
+      created_by: membership.userId,
+      is_demo: true,
+      demo_key: demoKey,
+    });
+    if (error) return demoFailure(`Could not create demo expense ${expense.key}`, error);
+  }
+
+  const demoInvoices = buildDemoInvoices();
+  for (const [index, plan] of demoInvoices.entries()) {
+    const demoKey = `invoice:${plan.key}`;
+    const { data: existing, error: findError } = await adminClient
+      .from("invoices")
+      .select("id")
+      .eq("lab_id", labId)
+      .eq("demo_key", demoKey)
+      .maybeSingle();
+    if (findError) return demoFailure("Could not check demo invoice", findError);
+    if (existing) continue;
+
+    const patientId = patientMap.get(plan.patient);
+    const selectedServices = plan.tests.map((code) => serviceMap.get(`DEMO-${code}`)).filter(Boolean);
+    if (!patientId || selectedServices.length !== plan.tests.length) {
+      return { ...emptyState, error: `Demo invoice ${plan.key} references missing demo data.` };
+    }
+    const subtotal = selectedServices.reduce((sum, service) => sum + Number(service?.price ?? 0), 0);
+    const discount = Math.round(subtotal * plan.discountPct) / 100;
+    const total = subtotal - discount;
+    const initialPayment = Math.round(total * plan.paidPct) / 100;
+    const { data: createdRows, error: invoiceError } = await supabase.rpc("complete_lab_invoice", {
+      p_lab_id: labId,
+      p_patient_id: patientId,
+      p_new_patient: null,
+      p_referring_doctor_id: null,
+      p_items: selectedServices.map((service) => ({ service_id: service!.id, quantity: 1 })),
+      p_discount: discount,
+      p_discount_reason: discount > 0 ? "Demo promotion" : null,
+      p_initial_payment: initialPayment,
+      p_payment_method: plan.method === "Credit" ? "cash" : plan.method.toLowerCase() === "online" ? "mobile_wallet" : plan.method.toLowerCase(),
+    });
+    if (invoiceError) return demoFailure(`Could not create demo invoice ${plan.key}`, invoiceError);
+    const created = Array.isArray(createdRows) ? createdRows[0] as {
+      invoice_id: string;
+      visit_code: string;
+    } | undefined : undefined;
+    if (!created) return { ...emptyState, error: `Demo invoice ${plan.key} returned no invoice record.` };
+
+    const issuedAt = new Date();
+    issuedAt.setUTCDate(issuedAt.getUTCDate() - plan.daysAgo);
+    issuedAt.setUTCHours(plan.hour, 0, 0, 0);
+    const { error: invoiceTagError } = await adminClient.from("invoices")
+      .update({ is_demo: true, demo_key: demoKey, created_at: issuedAt.toISOString() })
+      .eq("id", created.invoice_id)
+      .eq("lab_id", labId);
+    if (invoiceTagError) return demoFailure(`Could not tag demo invoice ${plan.key}`, invoiceTagError);
+
+    const { data: visit, error: visitError } = await adminClient.from("visits")
+      .select("id")
+      .eq("lab_id", labId)
+      .eq("visit_code", created.visit_code)
+      .single();
+    if (visitError) return demoFailure(`Could not resolve demo visit ${plan.key}`, visitError);
+    const { error: visitTagError } = await adminClient.from("visits")
+      .update({ is_demo: true, demo_key: `visit:${plan.key}`, created_at: issuedAt.toISOString() })
+      .eq("id", visit.id)
+      .eq("lab_id", labId);
+    if (visitTagError) return demoFailure(`Could not tag demo visit ${plan.key}`, visitTagError);
+
+    const { data: orderItems, error: orderError } = await adminClient.from("order_items")
+      .select("id, service_id")
+      .eq("lab_id", labId)
+      .eq("visit_id", visit.id);
+    if (orderError) return demoFailure(`Could not read demo orders ${plan.key}`, orderError);
+    const reportStatus = plan.daysAgo > 10 ? "published" : plan.daysAgo > 2 ? "entered" : "awaiting_result";
+    for (const orderItem of orderItems ?? []) {
+      const service = selectedServices.find((item) => item?.id === orderItem.service_id);
+      const serviceCode = plan.tests.find((code) => serviceMap.get(`DEMO-${code}`)?.id === orderItem.service_id) ?? "item";
+      const { error: itemTagError } = await adminClient.from("order_items")
+        .update({
+          is_demo: true,
+          demo_key: `order:${plan.key}:${serviceCode}`,
+          status: reportStatus === "published" ? "report_available" : reportStatus === "entered" ? "in_progress" : "test_scheduled",
+          created_at: issuedAt.toISOString(),
+        })
+        .eq("id", orderItem.id)
+        .eq("lab_id", labId);
+      if (itemTagError) return demoFailure(`Could not tag demo order ${plan.key}`, itemTagError);
+
+      const { error: itemInvoiceTagError } = await adminClient.from("invoice_items")
+        .update({
+          department: departmentNameById.get(service?.category_id ?? "") ?? "Uncategorized",
+          is_demo: true,
+          demo_key: `invoice-item:${plan.key}:${serviceCode}`,
+        })
+        .eq("lab_id", labId)
+        .eq("invoice_id", created.invoice_id)
+        .eq("order_item_id", orderItem.id);
+      if (itemInvoiceTagError) return demoFailure(`Could not tag demo invoice item ${plan.key}`, itemInvoiceTagError);
+
+      const { error: sampleTagError } = await adminClient.from("samples")
+        .update({
+          is_demo: true,
+          demo_key: `sample:${plan.key}:${serviceCode}`,
+          status: plan.daysAgo > 2 ? "collected" : "pending",
+          collected_at: plan.daysAgo > 2 ? issuedAt.toISOString() : null,
+          collected_by: plan.daysAgo > 2 ? membership.userId : null,
+          created_at: issuedAt.toISOString(),
+        })
+        .eq("lab_id", labId)
+        .eq("order_item_id", orderItem.id);
+      if (sampleTagError) return demoFailure(`Could not tag demo sample ${plan.key}`, sampleTagError);
+
+      const { error: reportTagError } = await adminClient.from("report_results")
+        .update({
+          is_demo: true,
+          demo_key: `report:${plan.key}:${serviceCode}`,
+          status: reportStatus,
+          entered_by: reportStatus === "awaiting_result" ? null : membership.userId,
+          entered_at: reportStatus === "awaiting_result" ? null : issuedAt.toISOString(),
+          reviewed_by: reportStatus === "published" ? membership.userId : null,
+          reviewed_at: reportStatus === "published" ? issuedAt.toISOString() : null,
+          published_by: reportStatus === "published" ? membership.userId : null,
+          published_at: reportStatus === "published" ? issuedAt.toISOString() : null,
+          created_at: issuedAt.toISOString(),
+        })
+        .eq("lab_id", labId)
+        .eq("order_item_id", orderItem.id);
+      if (reportTagError) return demoFailure(`Could not tag demo report ${plan.key}`, reportTagError);
+    }
+
+    const { error: paymentTagError } = await adminClient.from("payments")
+      .update({ is_demo: true, demo_key: `payment:${plan.key}`, received_at: issuedAt.toISOString() })
+      .eq("lab_id", labId)
+      .eq("invoice_id", created.invoice_id);
+    if (paymentTagError) return demoFailure(`Could not tag demo payment ${plan.key}`, paymentTagError);
+    const { error: receiptTagError } = await adminClient.from("receipts")
+      .update({ is_demo: true, demo_key: `receipt:${plan.key}`, created_at: issuedAt.toISOString() })
+      .eq("lab_id", labId)
+      .eq("invoice_id", created.invoice_id);
+    if (receiptTagError) return demoFailure(`Could not tag demo receipt ${plan.key}`, receiptTagError);
+    if (index % 10 === 0) revalidateLabAll();
+  }
+
   revalidateLabAll();
-  return { ...emptyState, success: "Demo data loaded across your laboratory profile." };
+  return { ...emptyState, success: "Demo data loaded or refreshed without duplicating tagged records." };
 }
 
 export async function removeLabDemoData(
@@ -597,83 +845,231 @@ export async function removeLabDemoData(
 
   const labId = membership.labId;
 
-  const { data: demoPatients } = await adminClient
-    .from("patients")
-    .select("id")
+  const { data: demoInvoices, error: invoiceLookupError } = await adminClient
+    .from("invoices")
+    .select("id, visit_id")
     .eq("lab_id", labId)
-    .like("patient_code", "DEMO-%");
-
-  const demoPatientIds = (demoPatients ?? []).map((p) => p.id);
-
-  if (demoPatientIds.length > 0) {
-    const { data: demoInvoices } = await adminClient
-      .from("invoices")
-      .select("id")
-      .eq("lab_id", labId)
-      .in("patient_id", demoPatientIds);
-    const demoInvoiceIds = (demoInvoices ?? []).map((i) => i.id);
-
-    if (demoInvoiceIds.length > 0) {
-      await adminClient.from("print_requests").delete().eq("lab_id", labId).in("invoice_id", demoInvoiceIds);
-      await adminClient.from("payments").delete().eq("lab_id", labId).in("invoice_id", demoInvoiceIds);
-      await adminClient.from("invoice_items").delete().eq("lab_id", labId).in("invoice_id", demoInvoiceIds);
-      await adminClient.from("invoices").delete().eq("lab_id", labId).in("id", demoInvoiceIds);
+    .eq("is_demo", true);
+  if (invoiceLookupError) return demoFailure("Could not find tagged demo invoices", invoiceLookupError);
+  const protectedInvoiceIds: string[] = [];
+  for (const invoice of demoInvoices ?? []) {
+    const [{ count: realPaymentCount, error: paymentCheckError }, { count: printRequestCount, error: printCheckError }] =
+      await Promise.all([
+        adminClient.from("payments").select("id", { count: "exact", head: true })
+          .eq("lab_id", labId).eq("invoice_id", invoice.id).eq("is_demo", false),
+        adminClient.from("print_requests").select("id", { count: "exact", head: true })
+          .eq("lab_id", labId).eq("invoice_id", invoice.id),
+      ]);
+    if (paymentCheckError) return demoFailure("Could not check demo invoice payments", paymentCheckError);
+    if (printCheckError) return demoFailure("Could not check demo invoice print requests", printCheckError);
+    if ((realPaymentCount ?? 0) > 0 || (printRequestCount ?? 0) > 0) {
+      protectedInvoiceIds.push(invoice.id);
+      continue;
     }
-
-    await adminClient.from("report_results").delete().eq("lab_id", labId).in("patient_id", demoPatientIds);
-    await adminClient.from("reports").delete().eq("lab_id", labId).in("patient_id", demoPatientIds);
-
-    const { data: demoVisits } = await adminClient
-      .from("visits")
-      .select("id")
-      .eq("lab_id", labId)
-      .in("patient_id", demoPatientIds);
-    const demoVisitIds = (demoVisits ?? []).map((v) => v.id);
-
-    if (demoVisitIds.length > 0) {
-      await adminClient.from("samples").delete().eq("lab_id", labId).in("visit_id", demoVisitIds);
-      await adminClient.from("order_items").delete().eq("lab_id", labId).in("visit_id", demoVisitIds);
-      await adminClient.from("visits").delete().eq("lab_id", labId).in("id", demoVisitIds);
-    }
-
-    await adminClient.from("patients").delete().eq("lab_id", labId).in("id", demoPatientIds);
   }
 
-  await adminClient.from("services").delete().eq("lab_id", labId).like("code", "DEMO-%");
-  await adminClient.from("referring_doctors").delete().eq("lab_id", labId).like("clinic", "[Demo]%");
-
-  const { data: demoReagents } = await adminClient
-    .from("reagent_stock")
-    .select("id")
-    .eq("lab_id", labId)
-    .like("batch_number", "DEMO-%");
-  const demoReagentIds = (demoReagents ?? []).map((r) => r.id);
-  if (demoReagentIds.length > 0) {
-    await adminClient.from("reagent_stock_movements").delete().eq("lab_id", labId).in("reagent_id", demoReagentIds);
-    await adminClient.from("reagent_stock").delete().eq("lab_id", labId).in("id", demoReagentIds);
+  if (protectedInvoiceIds.length > 0) {
+    const { error: invoicePreserveError } = await adminClient.from("invoices")
+      .update({ is_demo: false, demo_key: null })
+      .eq("lab_id", labId).in("id", protectedInvoiceIds);
+    if (invoicePreserveError) return demoFailure("Could not preserve demo invoices with real activity", invoicePreserveError);
+    for (const invoiceId of protectedInvoiceIds) {
+      const { data: invoice, error: invoiceReadError } = await adminClient.from("invoices")
+        .select("visit_id").eq("lab_id", labId).eq("id", invoiceId).single();
+      if (invoiceReadError) return demoFailure("Could not read protected demo invoice", invoiceReadError);
+      const { error: paymentPreserveError } = await adminClient.from("payments")
+        .update({ is_demo: false, demo_key: null })
+        .eq("lab_id", labId).eq("invoice_id", invoiceId);
+      if (paymentPreserveError) return demoFailure("Could not preserve invoice payments", paymentPreserveError);
+      const { error: receiptPreserveError } = await adminClient.from("receipts")
+        .update({ is_demo: false, demo_key: null })
+        .eq("lab_id", labId).eq("invoice_id", invoiceId);
+      if (receiptPreserveError) return demoFailure("Could not preserve invoice receipts", receiptPreserveError);
+      const { error: itemPreserveError } = await adminClient.from("invoice_items")
+        .update({ is_demo: false, demo_key: null })
+        .eq("lab_id", labId).eq("invoice_id", invoiceId);
+      if (itemPreserveError) return demoFailure("Could not preserve invoice items", itemPreserveError);
+      if (!invoice.visit_id) continue;
+      const { error: visitPreserveError } = await adminClient.from("visits")
+        .update({ is_demo: false, demo_key: null })
+        .eq("lab_id", labId).eq("id", invoice.visit_id);
+      if (visitPreserveError) return demoFailure("Could not preserve invoice visit", visitPreserveError);
+      const { data: orderItems, error: orderReadError } = await adminClient.from("order_items")
+        .select("id").eq("lab_id", labId).eq("visit_id", invoice.visit_id);
+      if (orderReadError) return demoFailure("Could not read protected invoice orders", orderReadError);
+      const orderItemIds = (orderItems ?? []).map((item) => item.id);
+      if (orderItemIds.length === 0) continue;
+      const { error: orderPreserveError } = await adminClient.from("order_items")
+        .update({ is_demo: false, demo_key: null })
+        .eq("lab_id", labId).in("id", orderItemIds);
+      if (orderPreserveError) return demoFailure("Could not preserve invoice orders", orderPreserveError);
+      const { error: samplePreserveError } = await adminClient.from("samples")
+        .update({ is_demo: false, demo_key: null })
+        .eq("lab_id", labId).in("order_item_id", orderItemIds);
+      if (samplePreserveError) return demoFailure("Could not preserve invoice samples", samplePreserveError);
+      const { error: reportPreserveError } = await adminClient.from("report_results")
+        .update({ is_demo: false, demo_key: null })
+        .eq("lab_id", labId).in("order_item_id", orderItemIds);
+      if (reportPreserveError) return demoFailure("Could not preserve invoice reports", reportPreserveError);
+    }
   }
 
-  await adminClient.from("expenses").delete().eq("lab_id", labId).like("receipt_number", "DEMO-%");
+  const invoiceIds = (demoInvoices ?? [])
+    .filter((invoice) => !protectedInvoiceIds.includes(invoice.id))
+    .map((invoice) => invoice.id);
+  if (invoiceIds.length > 0) {
+    const { error: printError } = await adminClient.from("print_requests").delete()
+      .eq("lab_id", labId).in("invoice_id", invoiceIds);
+    if (printError) return demoFailure("Could not remove demo print requests", printError);
+    const { error: receiptError } = await adminClient.from("receipts").delete()
+      .eq("lab_id", labId).in("invoice_id", invoiceIds).eq("is_demo", true);
+    if (receiptError) return demoFailure("Could not remove demo receipts", receiptError);
+    const { error: paymentError } = await adminClient.from("payments").delete()
+      .eq("lab_id", labId).in("invoice_id", invoiceIds).eq("is_demo", true);
+    if (paymentError) return demoFailure("Could not remove demo payments", paymentError);
+    const { error: itemError } = await adminClient.from("invoice_items").delete()
+      .eq("lab_id", labId).in("invoice_id", invoiceIds).eq("is_demo", true);
+    if (itemError) return demoFailure("Could not remove demo invoice items", itemError);
+    const { error } = await adminClient.from("invoices").delete().eq("lab_id", labId).in("id", invoiceIds);
+    if (error) return demoFailure("Could not remove demo invoices", error);
+  }
 
-  // Clean up demo categories only if no services remain attached
-  const { data: demoCats } = await adminClient
-    .from("service_categories")
-    .select("id")
-    .eq("lab_id", labId)
-    .in("name", ["Hematology", "Biochemistry", "Immunology", "Clinical Pathology"]);
+  const { error: resultsError } = await adminClient.from("report_results").delete()
+    .eq("lab_id", labId).eq("is_demo", true);
+  if (resultsError) return demoFailure("Could not remove demo results", resultsError);
+  const { error: reportsError } = await adminClient.from("reports").delete()
+    .eq("lab_id", labId).eq("is_demo", true);
+  if (reportsError) return demoFailure("Could not remove demo reports", reportsError);
+  const { error: samplesError } = await adminClient.from("samples").delete()
+    .eq("lab_id", labId).eq("is_demo", true);
+  if (samplesError) return demoFailure("Could not remove demo samples", samplesError);
+  const { error: orderItemsError } = await adminClient.from("order_items").delete()
+    .eq("lab_id", labId).eq("is_demo", true);
+  if (orderItemsError) return demoFailure("Could not remove demo orders", orderItemsError);
+  const { error: visitsError } = await adminClient.from("visits").delete()
+    .eq("lab_id", labId).eq("is_demo", true);
+  if (visitsError) return demoFailure("Could not remove demo visits", visitsError);
 
-  for (const cat of demoCats ?? []) {
-    const { data: remainingSvc } = await adminClient
-      .from("services")
-      .select("id")
-      .eq("lab_id", labId)
-      .eq("category_id", cat.id)
-      .limit(1);
-    if (!remainingSvc || remainingSvc.length === 0) {
-      await adminClient.from("service_categories").delete().eq("lab_id", labId).eq("id", cat.id);
+  const { data: demoExpenses, error: expenseLookupError } = await adminClient.from("expenses")
+    .select("id").eq("lab_id", labId).eq("is_demo", true);
+  if (expenseLookupError) return demoFailure("Could not find tagged demo expenses", expenseLookupError);
+  if (demoExpenses?.length) {
+    const { error } = await adminClient.from("expenses").delete()
+      .eq("lab_id", labId).in("id", demoExpenses.map((expense) => expense.id));
+    if (error) return demoFailure("Could not remove demo expenses", error);
+  }
+
+  const { data: demoReagents, error: reagentLookupError } = await adminClient.from("reagent_stock")
+    .select("id").eq("lab_id", labId).eq("is_demo", true);
+  if (reagentLookupError) return demoFailure("Could not find tagged demo reagents", reagentLookupError);
+  const reagentIds = (demoReagents ?? []).map((reagent) => reagent.id);
+  if (reagentIds.length > 0) {
+    const { error: movementError } = await adminClient.from("reagent_stock_movements").delete()
+      .eq("lab_id", labId).eq("is_demo", true).in("reagent_id", reagentIds);
+    if (movementError) return demoFailure("Could not remove demo stock movements", movementError);
+    for (const reagentId of reagentIds) {
+      const { count, error: remainingMovementError } = await adminClient.from("reagent_stock_movements")
+        .select("id", { count: "exact", head: true })
+        .eq("lab_id", labId)
+        .eq("reagent_id", reagentId);
+      if (remainingMovementError) return demoFailure("Could not check demo reagent usage", remainingMovementError);
+      if ((count ?? 0) > 0) continue;
+      const { error } = await adminClient.from("reagent_stock").delete()
+        .eq("lab_id", labId).eq("id", reagentId).eq("is_demo", true);
+      if (error) return demoFailure("Could not remove unused demo reagent", error);
     }
+  }
+
+  const { data: demoPatients, error: patientLookupError } = await adminClient.from("patients")
+    .select("id").eq("lab_id", labId).eq("is_demo", true);
+  if (patientLookupError) return demoFailure("Could not find tagged demo patients", patientLookupError);
+  for (const patient of demoPatients ?? []) {
+    const [
+      { count: invoiceCount, error: invoiceError },
+      { count: visitCount, error: visitError },
+      { count: reportCount, error: reportError },
+      { count: appointmentCount, error: appointmentError },
+      { count: accountCount, error: accountError },
+      { count: tokenCount, error: tokenError },
+    ] = await Promise.all([
+      adminClient.from("invoices").select("id", { count: "exact", head: true })
+        .eq("lab_id", labId).eq("patient_id", patient.id),
+      adminClient.from("visits").select("id", { count: "exact", head: true })
+        .eq("lab_id", labId).eq("patient_id", patient.id),
+      adminClient.from("reports").select("id", { count: "exact", head: true })
+        .eq("lab_id", labId).eq("patient_id", patient.id),
+      adminClient.from("appointments").select("id", { count: "exact", head: true })
+        .eq("lab_id", labId).eq("patient_id", patient.id),
+      adminClient.from("patient_accounts").select("id", { count: "exact", head: true })
+        .eq("lab_id", labId).eq("patient_id", patient.id),
+      adminClient.from("portal_tokens").select("id", { count: "exact", head: true })
+        .eq("lab_id", labId).eq("patient_id", patient.id),
+    ]);
+    if (invoiceError) return demoFailure("Could not check demo patient invoices", invoiceError);
+    if (visitError) return demoFailure("Could not check demo patient visits", visitError);
+    if (reportError) return demoFailure("Could not check demo patient reports", reportError);
+    if (appointmentError) return demoFailure("Could not check demo patient appointments", appointmentError);
+    if (accountError) return demoFailure("Could not check demo patient accounts", accountError);
+    if (tokenError) return demoFailure("Could not check demo patient portal tokens", tokenError);
+    if (
+      (invoiceCount ?? 0) > 0
+      || (visitCount ?? 0) > 0
+      || (reportCount ?? 0) > 0
+      || (appointmentCount ?? 0) > 0
+      || (accountCount ?? 0) > 0
+      || (tokenCount ?? 0) > 0
+    ) continue;
+    const { error } = await adminClient.from("patients").delete()
+      .eq("lab_id", labId).eq("id", patient.id).eq("is_demo", true);
+    if (error) return demoFailure("Could not remove unused demo patient", error);
+  }
+
+  const { data: demoDoctors, error: doctorLookupError } = await adminClient.from("referring_doctors")
+    .select("id").eq("lab_id", labId).eq("is_demo", true);
+  if (doctorLookupError) return demoFailure("Could not find tagged demo doctors", doctorLookupError);
+  for (const doctor of demoDoctors ?? []) {
+    const [{ count: patientCount, error: patientError }, { count: visitCount, error: visitError }] = await Promise.all([
+      adminClient.from("patients").select("id", { count: "exact", head: true })
+        .eq("lab_id", labId).eq("referring_doctor_id", doctor.id),
+      adminClient.from("visits").select("id", { count: "exact", head: true })
+        .eq("lab_id", labId).eq("referring_doctor_id", doctor.id),
+    ]);
+    if (patientError) return demoFailure("Could not check demo doctor patients", patientError);
+    if (visitError) return demoFailure("Could not check demo doctor visits", visitError);
+    if ((patientCount ?? 0) > 0 || (visitCount ?? 0) > 0) continue;
+    const { error } = await adminClient.from("referring_doctors").delete()
+      .eq("lab_id", labId).eq("id", doctor.id).eq("is_demo", true);
+    if (error) return demoFailure("Could not remove unused demo doctor", error);
+  }
+
+  const { data: demoServices, error: serviceLookupError } = await adminClient.from("services")
+    .select("id").eq("lab_id", labId).eq("is_demo", true);
+  if (serviceLookupError) return demoFailure("Could not find tagged demo tests", serviceLookupError);
+  for (const service of demoServices ?? []) {
+    const { count, error: orderLookupError } = await adminClient.from("order_items")
+      .select("id", { count: "exact", head: true })
+      .eq("lab_id", labId).eq("service_id", service.id);
+    if (orderLookupError) return demoFailure("Could not check demo test usage", orderLookupError);
+    if ((count ?? 0) > 0) continue;
+    const { error } = await adminClient.from("services").delete()
+      .eq("lab_id", labId).eq("id", service.id).eq("is_demo", true);
+    if (error) return demoFailure("Could not remove unused demo test", error);
+  }
+
+  const { data: demoCategories, error: categoryLookupError } = await adminClient.from("service_categories")
+    .select("id").eq("lab_id", labId).eq("is_demo", true);
+  if (categoryLookupError) return demoFailure("Could not find tagged demo departments", categoryLookupError);
+  for (const category of demoCategories ?? []) {
+    const { count, error: serviceCountError } = await adminClient.from("services")
+      .select("id", { count: "exact", head: true })
+      .eq("lab_id", labId).eq("category_id", category.id);
+    if (serviceCountError) return demoFailure("Could not check demo department usage", serviceCountError);
+    if ((count ?? 0) > 0) continue;
+    const { error } = await adminClient.from("service_categories").delete()
+      .eq("lab_id", labId).eq("id", category.id).eq("is_demo", true);
+    if (error) return demoFailure("Could not remove unused demo department", error);
   }
 
   revalidateLabAll();
-  return { ...emptyState, success: "All demo data removed. Your laboratory is fresh." };
+  return { ...emptyState, success: "Tagged demo records were removed; demo records used by real activity were kept." };
 }
