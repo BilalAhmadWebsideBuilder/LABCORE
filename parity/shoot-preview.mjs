@@ -7,8 +7,8 @@ const root = path.resolve(new URL(".", import.meta.url).pathname.replace(/^\/([A
 const outDir = path.join(root, "parity", "out");
 await fs.mkdir(outDir, { recursive: true });
 
-const roles = ["admin", "manager", "receptionist", "technician", "accountant", "pathologist", "developer"];
-const pages = [
+const roles = (process.env.PARITY_ROLES?.split(",").filter(Boolean) ?? ["admin", "manager", "receptionist", "technician", "accountant", "pathologist", "developer"]);
+const pages = (process.env.PARITY_PAGES?.split(",").filter(Boolean) ?? [
   "dashboard",
   "test-billing",
   "tests",
@@ -24,7 +24,7 @@ const pages = [
   "users",
   "help",
   "labs",
-];
+]);
 const viewports = [
   { name: "desktop", width: 1366, height: 768 },
   { name: "mobile", width: 390, height: 844 },

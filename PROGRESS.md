@@ -2,6 +2,13 @@
 
 ## Evidence-based repair follow-up
 
+## Keyless completion evidence
+
+- Embedded PostgreSQL harness: `npm run db:migrate` and `npm test` pass all migrations and plain-SQL assertions.
+- Preview route: 420 screenshots exist under `parity/out/`; billing preview rerun was verified across 28 role/theme/viewport combinations.
+- Production guard: with `LABCORE_PREVIEW` unset, `/preview/dashboard` returned HTTP 404.
+- Hosted Supabase and authenticated browser checks remain owner-deployment gaps, not runnable keyless gaps.
+
 The phase checklist below is pre-existing project documentation, not evidence that screenshot acceptance checks passed. The current branch contains billing, sample-board, financial-summary, receipt-settings, reagent and dashboard/analytics changes. No authenticated screenshots or database verification are available.
 
 | Finding | Current status | Evidence from this pass |
@@ -32,8 +39,11 @@ Validation:
 
 - `npm run lint` — passed, 0 errors and 6 warnings (4 unused action-state parameters; 2 `<img>` optimization warnings).
 - `npm run typecheck` — passed in the final verification run.
-- `npm run build` — passed in the final verification run.
-- `git diff --check` — passed after shell notification and identity migration changes.
+- `npm run build` — passed in the final verification run with `LABCORE_PREVIEW` unset.
+- `npm test` — passed; embedded PostgreSQL migration and plain-SQL assertions complete.
+- `npm run db:migrate` — passed; all migrations 202611230001 through 202612100033 applied.
+- Preview screenshots — 420 images generated under `parity/out/`; 28 Test Billing captures regenerated after preview redirect fix.
+- Production preview guard — `/preview/dashboard` returned HTTP 404 with the preview flag unset.
 - `npm test` — blocked: local PostgreSQL connection to `127.0.0.1:54322` refused. `npx supabase status` and `docker ps` report Docker Desktop Linux engine pipe missing. No hosted database was used.
 - `npx supabase status` — blocked: Docker named pipe `//./pipe/dockerDesktopLinuxEngine` was not found.
 - Browser visual/functional checks — not completed; authenticated screenshots and the billing acceptance flow remain unverified.

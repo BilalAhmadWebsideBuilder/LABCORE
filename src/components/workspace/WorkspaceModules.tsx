@@ -320,6 +320,7 @@ export function InvoiceBuilder({
   const [receiptOpen, setReceiptOpen] = useState(true);
 
   useEffect(() => {
+    if (previewMode) return;
     const query = patientSearch.trim();
     if (query.length < 2) return;
 
@@ -343,7 +344,7 @@ export function InvoiceBuilder({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [patientSearch, patients]);
+  }, [patientSearch, patients, previewMode]);
 
   const currency = labMeta?.currency ?? "PKR";
   const fmt = (n: number) => `${currency} ${Number(n).toLocaleString()}`;
