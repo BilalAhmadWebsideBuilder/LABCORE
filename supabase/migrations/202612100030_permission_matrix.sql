@@ -8,6 +8,29 @@ create table if not exists public.user_permissions (
   primary key (lab_id, user_id, permission_key)
 );
 
+insert into public.permission_catalog(permission_key, description)
+select permission_key, 'LabCore action permission: ' || permission_key
+from (
+  select 'patients.' || action as permission_key from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'tests.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'prices.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'departments.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'doctors.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'billing.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'invoices.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'samples.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'reports.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'reagents.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'expenses.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'analytics.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'users.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'settings.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'receipts.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select 'demo.' || action from unnest(array['view','add','edit','delete','manage']) action
+  union all select extra from unnest(array['billing.discount','reports.verify','reports.publish']) extra
+) permission
+on conflict (permission_key) do nothing;
+
 alter table public.user_permissions enable row level security;
 revoke all on public.user_permissions from public, anon, authenticated;
 
@@ -35,7 +58,7 @@ as $$
       and membership.user_id = (select auth.uid())
       and membership.active
   ), (
-    select role_default.allowed
+    select true
     from public.memberships membership
     join public.role_default_permissions role_default
       on role_default.role_key = membership.role
@@ -64,7 +87,7 @@ as $$
           and role_permission.role_key = membership.role
           and role_permission.permission_key = split_part(p_key, '.', 1) || '.manage'
       ), (
-        select role_default.allowed
+        select true
         from public.role_default_permissions role_default
         where role_default.role_key = membership.role
           and role_default.permission_key = split_part(p_key, '.', 1) || '.manage'
@@ -148,6 +171,126 @@ $$;
 
 revoke all on function public.set_staff_permission_overrides(uuid, uuid, text[]) from public, anon;
 grant execute on function public.set_staff_permission_overrides(uuid, uuid, text[]) to authenticated;
+
+insert into public.role_default_permissions(role_key, permission_key)
+select role_key, permission_key
+from (
+  select 'lab_admin' role_key, permission_key
+  from public.permission_catalog
+  where permission_key in (
+    'patients.view','patients.add','patients.edit','patients.delete','patients.manage',
+    'tests.view','tests.add','tests.edit','tests.delete','tests.manage',
+    'prices.view','prices.add','prices.edit','prices.delete','prices.manage',
+    'departments.view','departments.add','departments.edit','departments.delete','departments.manage',
+    'doctors.view','doctors.add','doctors.edit','doctors.delete','doctors.manage',
+    'billing.view','billing.add','billing.edit','billing.delete','billing.manage','billing.discount',
+    'invoices.view','invoices.add','invoices.edit','invoices.delete','invoices.manage',
+    'samples.view','samples.add','samples.edit','samples.delete','samples.manage',
+    'reports.view','reports.add','reports.edit','reports.delete','reports.manage','reports.verify','reports.publish',
+    'reagents.view','reagents.add','reagents.edit','reagents.delete','reagents.manage',
+    'expenses.view','expenses.add','expenses.edit','expenses.delete','expenses.manage',
+    'analytics.view','analytics.add','analytics.edit','analytics.delete','analytics.manage',
+    'users.view','users.add','users.edit','users.delete','users.manage',
+    'settings.view','settings.add','settings.edit','settings.delete','settings.manage',
+    'receipts.view','receipts.add','receipts.edit','receipts.delete','receipts.manage',
+    'demo.view','demo.add','demo.edit','demo.delete','demo.manage'
+  )
+  union all
+  select 'receptionist', permission_key
+  from public.permission_catalog
+  where permission_key in (
+    'patients.view','patients.add','patients.edit',
+    'billing.view','billing.add','billing.discount',
+    'invoices.view','tests.view','prices.view','doctors.view',
+    'samples.view','samples.add'
+  )
+  union all
+  select 'technician', permission_key
+  from public.permission_catalog
+  where permission_key in ('samples.view','samples.edit','reports.view','reports.add','reports.edit','tests.view')
+  union all
+  select 'billing_staff', permission_key
+  from public.permission_catalog
+  where permission_key in ('invoices.view','patients.view','expenses.view','expenses.add','expenses.edit','expenses.delete','expenses.manage','analytics.view','prices.view','billing.view','billing.manage')
+  union all
+  select 'reporting_doctor', permission_key
+  from public.permission_catalog
+  where permission_key in ('reports.view','reports.edit','reports.verify','reports.publish','patients.view','tests.view')
+) defaults
+on conflict (role_key, permission_key) do nothing;
+
+drop policy if exists patients_select_matrix on public.patients;
+create policy patients_select_matrix on public.patients
+for select to authenticated
+using (public.has_permission(lab_id, 'patients.view') and deleted_at is null);
+drop policy if exists patients_insert_matrix on public.patients;
+create policy patients_insert_matrix on public.patients
+for insert to authenticated
+with check (public.has_permission(lab_id, 'patients.add'));
+drop policy if exists patients_update_matrix on public.patients;
+create policy patients_update_matrix on public.patients
+for update to authenticated
+using (public.has_permission(lab_id, 'patients.edit'))
+with check (public.has_permission(lab_id, 'patients.edit'));
+drop policy if exists patients_delete_matrix on public.patients;
+create policy patients_delete_matrix on public.patients
+for delete to authenticated
+using (public.has_permission(lab_id, 'patients.delete'));
+
+drop policy if exists services_select_matrix on public.services;
+create policy services_select_matrix on public.services
+for select to authenticated
+using (public.has_permission(lab_id, 'tests.view') and deleted_at is null);
+drop policy if exists services_insert_matrix on public.services;
+create policy services_insert_matrix on public.services
+for insert to authenticated
+with check (public.has_permission(lab_id, 'tests.add') or public.has_permission(lab_id, 'prices.add'));
+drop policy if exists services_update_matrix on public.services;
+create policy services_update_matrix on public.services
+for update to authenticated
+using (public.has_permission(lab_id, 'tests.edit') or public.has_permission(lab_id, 'prices.edit'))
+with check (public.has_permission(lab_id, 'tests.edit') or public.has_permission(lab_id, 'prices.edit'));
+
+drop policy if exists reagents_select_matrix on public.reagent_stock;
+create policy reagents_select_matrix on public.reagent_stock
+for select to authenticated
+using (public.has_permission(lab_id, 'reagents.view') and deleted_at is null);
+drop policy if exists reagents_insert_matrix on public.reagent_stock;
+create policy reagents_insert_matrix on public.reagent_stock
+for insert to authenticated
+with check (public.has_permission(lab_id, 'reagents.add'));
+drop policy if exists reagents_update_matrix on public.reagent_stock;
+create policy reagents_update_matrix on public.reagent_stock
+for update to authenticated
+using (public.has_permission(lab_id, 'reagents.edit'))
+with check (public.has_permission(lab_id, 'reagents.edit'));
+
+create or replace function public.guard_test_price_matrix()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null and current_user in ('postgres','service_role') then
+    return new;
+  end if;
+  if tg_op='INSERT' and new.price is distinct from 0
+    and not public.has_permission(new.lab_id, 'prices.add') then
+    raise exception using errcode='42501', message='Test price creation permission required';
+  end if;
+  if tg_op='UPDATE' and new.price is distinct from old.price
+    and not public.has_permission(new.lab_id, 'prices.edit') then
+    raise exception using errcode='42501', message='Test price edit permission required';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_guard_test_price_matrix on public.services;
+create trigger trg_guard_test_price_matrix
+before insert or update of price on public.services
+for each row execute function public.guard_test_price_matrix();
 
 drop function public.get_lab_staff_access(uuid);
 

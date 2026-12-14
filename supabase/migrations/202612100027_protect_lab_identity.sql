@@ -31,8 +31,6 @@ using (public.is_platform_developer())
 with check (public.is_platform_developer());
 
 revoke update on public.labs from authenticated;
-grant update (name, logo_path, address, city, phone, email)
-on public.labs to authenticated;
 
 create or replace function public.set_lab_logo_by_admin(
   p_lab_id uuid,

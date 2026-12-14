@@ -8,7 +8,17 @@ Do not use real patient information until the system has been configured, tested
 
 - Node.js 20 or newer
 - A Supabase project for deployed use
-- Supabase CLI and Docker for local database integration tests
+- Embedded PostgreSQL and Node package dependencies for keyless SQL verification
+
+## Supabase connection
+
+Later, copy `.env.example` to `.env.local` and set:
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or the publishable key supported by this deployment)
+- `SUPABASE_SERVICE_ROLE_KEY` for server-only demo/administration actions
+
+Never place `SUPABASE_SERVICE_ROLE_KEY` in a browser variable or commit `.env.local`.
 
 ## Install and run
 
@@ -68,13 +78,27 @@ The retention policy and cleanup are not a clinical-record deletion system. The 
 
 ## Tests and checks
 
-For tenant-isolation integration tests, start the local Supabase stack with `npx supabase start`, then run `npm run test:integration`. The pgTAP test creates two labs, two lab administrators, and two activated patient accounts inside a transaction, checks cross-tenant access and published-report scoping, and rolls back its fixtures.
+Node-only SQL verification does not require Docker or hosted Supabase credentials:
+
+- `npm run db:migrate`
+- `npm test`
+
+The embedded PostgreSQL harness applies every migration and runs plain-SQL assertions. Existing pgTAP files remain available for an owner's hosted Supabase test project.
 
 Run application checks with:
 
 - `npm run lint`
 - `npm run typecheck`
 - `npm run build`
+
+## Keyless UI preview
+
+Set `LABCORE_PREVIEW=true` only in `.env.local`, then run `npm run dev`. Open preview URLs such as:
+
+- `http://localhost:3000/preview/dashboard?role=admin&theme=light&text=normal`
+- `http://localhost:3000/preview/test-billing?role=receptionist&theme=dark&text=large`
+
+The preview is guarded by `NODE_ENV` and `LABCORE_PREVIEW`; it returns 404 in production builds or when the flag is unset. Generate screenshot sets with `npm run preview:screenshots`.
 
 ## Local prototype parity audit
 

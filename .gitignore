@@ -39,8 +39,10 @@ yarn-error.log*
 !/.env.example
 /parity/accounts.local.json
 /parity/output/
+/parity/out/
 /supabase/.temp/
 /supabase/.branches/
+/.tmp/
 
 # vercel
 .vercel

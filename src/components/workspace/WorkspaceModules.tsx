@@ -284,6 +284,7 @@ export function InvoiceBuilder({
   labMeta,
   canDiscount,
   canRegisterPatient,
+  previewMode = false,
 }: {
   patients: PatientChoice[];
   tests: TestChoice[];
@@ -292,6 +293,7 @@ export function InvoiceBuilder({
   labMeta?: LabReceiptMeta;
   canDiscount: boolean;
   canRegisterPatient: boolean;
+  previewMode?: boolean;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(createLabInvoice, emptyWorkflow);
@@ -511,7 +513,11 @@ export function InvoiceBuilder({
             ))}
           </div>
 
-          <form action={action} className="card cart" onSubmit={() => setReceiptOpen(true)}>
+          <form
+            action={previewMode ? undefined : action}
+            className="card cart"
+            onSubmit={previewMode ? (event) => event.preventDefault() : () => setReceiptOpen(true)}
+          >
             <h3>🛒 Cart</h3>
             <ActionMessage state={state} />
             <label htmlFor="bp">Patient</label>
