@@ -1,11 +1,27 @@
 # Run these repair migrations in Supabase SQL Editor
 
-This folder contains only migrations added at or after `202612100021`.
+This is the repair batch only: it contains migrations `202612100021` through
+`202612100033`. It does not contain the original schema migrations
+`202611230001` through `202611300020`; those must already be applied to the
+project. The matching canonical migration files are in `supabase/migrations/`.
 
-1. Open a test Supabase project.
-2. Open SQL Editor, create a New query, paste `01_...` through `13_...` one file at a time, and choose Run.
-3. The expected result for each file is `Success. No rows returned`. Migrations are designed to be idempotent, but run a file only once unless retrying after a clear SQL error.
-4. If a file reports an error, stop and copy the exact message. Do not continue to later files and do not assume partial execution is safe.
-5. After every file succeeds, open `99_VERIFY.sql`, run it, and confirm the final row is `ALL_OK = true`.
+1. Make a database backup and use a separate test Supabase project first.
+2. In that project's Dashboard, open **SQL Editor** and choose **New query**.
+3. Open each timestamped `.sql` file in this folder, copy its full contents,
+   paste into a new SQL Editor query, and run the files in ascending numeric
+   order: `202612100021` through `202612100033`. Run one file at a time.
+4. Wait for a successful result before running the next file. If a file errors,
+   stop, save the exact error, and do not continue until the cause is resolved.
+5. After all 13 files succeed, run `99_VERIFY.sql`. Confirm every check is
+   `true` and the final `ALL_OK` row is `true`.
 
-Each file can be retried after the specific error is fixed. Rollback notes and object-specific recovery instructions are in each migration header. Do not use the SQL Editor on production until you have tested the order on a separate project.
+Do not run the app's `load_demo_data` or `remove_demo_data` functions manually
+from SQL Editor: they require an authenticated user and the app's permission
+checks. Use the app's demo-data controls after signing in as an authorized
+Lab Admin.
+
+Do not mix this manual SQL Editor procedure with `supabase db push` for the
+same migration history. SQL Editor execution does not register migrations in
+Supabase CLI's migration history. After validating the complete sequence on a
+test project, repeat it on the intended project only if this is the chosen
+deployment method.

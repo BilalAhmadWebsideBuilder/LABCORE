@@ -4,6 +4,8 @@
 
 lock table public.samples in access exclusive mode;
 
+alter table public.samples disable trigger guard_sample_mutations;
+
 with samples_ordered as (
   select id, lab_id, row_number() over (partition by lab_id order by created_at, id) as sequence
   from public.samples
@@ -21,6 +23,8 @@ update public.samples sample
 set barcode = 'S-' || lpad(ordered.sequence::text, greatest(6, length(ordered.sequence::text)), '0')
 from samples_ordered ordered
 where ordered.id = sample.id;
+
+alter table public.samples enable trigger guard_sample_mutations;
 
 insert into public.sample_code_counters(lab_id, last_value)
 select sample.lab_id, max(substring(sample.barcode from 3)::bigint)

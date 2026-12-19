@@ -28,24 +28,48 @@ with checks(check_name, ok) as (
     exists(select 1 from pg_proc where pronamespace='public'::regnamespace and proname='remove_demo_data')
   union all
   select 'complete_bill_authenticated_execute',
-    has_function_privilege('authenticated',
-      'public.complete_bill(uuid,uuid,jsonb,uuid,jsonb,numeric,text,numeric,text)',
-      'EXECUTE')
+    case
+      when to_regprocedure('public.complete_bill(uuid,uuid,jsonb,uuid,jsonb,numeric,text,numeric,text)') is not null
+      then has_function_privilege(
+        'authenticated',
+        to_regprocedure('public.complete_bill(uuid,uuid,jsonb,uuid,jsonb,numeric,text,numeric,text)'),
+        'EXECUTE'
+      )
+      else false
+    end
   union all
   select 'complete_bill_anon_denied',
-    not has_function_privilege('anon',
-      'public.complete_bill(uuid,uuid,jsonb,uuid,jsonb,numeric,text,numeric,text)',
-      'EXECUTE')
+    case
+      when to_regprocedure('public.complete_bill(uuid,uuid,jsonb,uuid,jsonb,numeric,text,numeric,text)') is not null
+      then not has_function_privilege(
+        'anon',
+        to_regprocedure('public.complete_bill(uuid,uuid,jsonb,uuid,jsonb,numeric,text,numeric,text)'),
+        'EXECUTE'
+      )
+      else false
+    end
   union all
   select 'financial_summary_authenticated_execute',
-    has_function_privilege('authenticated',
-      'public.lab_financial_summary(uuid,date,date)',
-      'EXECUTE')
+    case
+      when to_regprocedure('public.lab_financial_summary(uuid,date,date)') is not null
+      then has_function_privilege(
+        'authenticated',
+        to_regprocedure('public.lab_financial_summary(uuid,date,date)'),
+        'EXECUTE'
+      )
+      else false
+    end
   union all
   select 'financial_summary_anon_denied',
-    not has_function_privilege('anon',
-      'public.lab_financial_summary(uuid,date,date)',
-      'EXECUTE')
+    case
+      when to_regprocedure('public.lab_financial_summary(uuid,date,date)') is not null
+      then not has_function_privilege(
+        'anon',
+        to_regprocedure('public.lab_financial_summary(uuid,date,date)'),
+        'EXECUTE'
+      )
+      else false
+    end
   union all
   select 'patient_rls_enabled',
     coalesce((select relrowsecurity from pg_class where oid='public.patients'::regclass), false)
