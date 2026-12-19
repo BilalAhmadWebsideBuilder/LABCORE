@@ -4,10 +4,12 @@ import { DatabaseSetupNotice } from "@/components/workspace/DatabaseSetupNotice"
 import { requireMembership } from "@/lib/auth/authorization";
 import { getDatabaseSetupMessage } from "@/lib/db/migration-status";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { connection } from "next/server";
 
 export const instant = false;
 
 export default async function TestsPage() {
+  await connection();
   const membership = await requireMembership([
     "lab_admin", "lab_manager", "receptionist", "billing_staff", "technician",
   ]);
@@ -72,7 +74,6 @@ export default async function TestsPage() {
     <div className="workspace-page">
       <div className="workspace-page-heading">
         <div>
-          <p className="workspace-eyebrow">Laboratory setup</p>
           <h1>Tests catalog</h1>
           <p className="workspace-page-description">Maintain this laboratory’s departments, tests, and service pricing.</p>
         </div>

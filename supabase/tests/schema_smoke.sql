@@ -1,4 +1,8 @@
-do $$
+select plan(1);
+
+select lives_ok(
+  $schema_smoke$
+  do $$
 declare
   missing_tables text;
 begin
@@ -11,7 +15,7 @@ begin
     ('service_categories'), ('services'), ('service_packages'), ('service_package_items'),
     ('resources'), ('working_hours'), ('holidays_closures'), ('staff_shifts'),
     ('staff_bookings'), ('appointments'), ('resource_bookings'), ('slot_holds'),
-    ('visits'), ('order_items'), ('samples'), ('patient_code_counters'),
+    ('visits'), ('order_items'), ('samples'), ('sample_code_counters'), ('patient_code_counters'),
     ('invoice_counters'), ('invoices'), ('invoice_items'), ('payments'), ('receipts'),
     ('reports'), ('report_versions'), ('report_reviews'), ('report_publications'),
     ('role_default_page_grants'), ('page_grants'), ('referring_doctors'),
@@ -241,6 +245,41 @@ begin
     raise exception 'Trusted patient registration function is missing or exposed';
   end if;
 
+  if to_regprocedure('public.complete_lab_invoice(uuid,uuid,jsonb,uuid,jsonb,numeric,text,numeric,text)') is null
+    or not exists (
+      select 1 from pg_proc p
+      where p.oid = to_regprocedure('public.complete_lab_invoice(uuid,uuid,jsonb,uuid,jsonb,numeric,text,numeric,text)')
+        and p.prosecdef
+        and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+    )
+    or to_regprocedure('public.search_lab_patients(uuid,text)') is null
+    or not exists (
+      select 1 from pg_proc p
+      where p.oid = to_regprocedure('public.search_lab_patients(uuid,text)')
+        and p.prosecdef
+        and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+    )
+    or not exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'services' and column_name = 'sample_type'
+    )
+    or not exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'invoice_items' and column_name = 'department'
+    ) then
+    raise exception 'Atomic billing, patient search, or billing catalog migration is missing or exposed';
+  end if;
+
+  if to_regprocedure('public.get_lab_sample_board(uuid)') is null
+    or pg_get_function_result('public.get_lab_sample_board(uuid)'::regprocedure) not ilike '%collected_at%'
+    or pg_get_function_result('public.get_lab_sample_board(uuid)'::regprocedure) not ilike '%technician_name%'
+    or pg_get_functiondef('public.update_order_item_status(uuid,uuid,text)'::regprocedure)
+      not ilike '%awaiting_doctor_review%' then
+    raise exception 'Compact sample-board fields or forward processing transitions are missing';
+  end if;
+
   if not exists (
     select 1 from pg_proc p
     join pg_namespace n on n.oid = p.pronamespace
@@ -374,6 +413,17 @@ begin
       and not has_function_privilege('anon', p.oid, 'EXECUTE')
   ) then
     raise exception 'Inventory movement RPCs are missing or exposed';
+  end if;
+
+  if to_regprocedure('public.lab_financial_summary(uuid,date,date)') is null
+    or not exists (
+      select 1 from pg_proc p
+      where p.oid = to_regprocedure('public.lab_financial_summary(uuid,date,date)')
+        and p.prosecdef
+        and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+    ) then
+    raise exception 'Shared financial summary RPC is missing or improperly exposed';
   end if;
 
   if not exists (
@@ -604,8 +654,11 @@ begin
   if (
     select count(*) from storage.buckets
     where id in ('reports','branding','attachments','report-attachments') and public = false
-  ) <> 3 then
+  ) <> 4 then
     raise exception 'Required private storage buckets are missing';
   end if;
 end;
 $$;
+  $schema_smoke$,
+  'schema smoke checks pass'
+);

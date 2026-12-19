@@ -1,32 +1,22 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 
-import {
-  Activity,
-  Archive,
-  Bell,
-  Building2,
-  CalendarDays,
-  CalendarRange,
-  ChevronLeft,
-  CircleHelp,
-  ClipboardList,
-  CreditCard,
-  FileText,
-  FlaskConical,
-  LayoutDashboard,
-  Package,
-  Printer,
-  Search,
-  Settings,
-  Stethoscope,
-  Users,
-  Wallet,
-} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { signOut } from "@/app/actions/auth";
 import { Logo } from "@/components/brand/Logo";
+
+export type StockAlertItem = {
+  name: string;
+  quantity?: number;
+  reorderLevel?: number;
+  expiryDays?: number;
+  message?: string;
+  severity?: "b" | "w";
+  href?: string;
+  emoji?: string;
+};
 
 type WorkspaceShellProps = {
   children: ReactNode;
@@ -34,30 +24,40 @@ type WorkspaceShellProps = {
   userName: string;
   roleLabel: string;
   grantedPages: string[];
-  stockAlerts: { name: string; quantity: number; reorderLevel: number }[];
+  stockAlerts?: StockAlertItem[];
+  labLogo?: string | null;
+  platformMode?: boolean;
 };
 
-const navigation = [
-  { label: "Dashboard", page: "dashboard", href: "/lab", icon: LayoutDashboard },
-  { label: "Test billing", page: "test_billing", href: "/lab/test-billing", icon: CreditCard },
-  { label: "Tests", page: "tests", href: "/lab/tests", icon: FlaskConical },
-  { label: "Departments", page: "departments", href: "/lab/departments", icon: ClipboardList },
-  { label: "Appointments", page: "appointments", href: "/lab/appointments", icon: CalendarDays },
-  { label: "Scheduling", page: "scheduling", href: "/lab/scheduling", icon: CalendarRange },
-  { label: "Samples", page: "samples", href: "/lab/samples", icon: Activity },
-  { label: "Patients", page: "patients", href: "/lab/patients", icon: Users },
-  { label: "Reports", page: "reports", href: "/lab/reports", icon: FileText },
-  { label: "Invoice history", page: "invoice_history", href: "/lab/invoice-history", icon: CreditCard },
-  { label: "Referring doctors", page: "referring_doctors", href: "/lab/referring-doctors", icon: Stethoscope },
-  { label: "Reagent stock", page: "reagent_stock", href: "/lab/reagent-stock", icon: Package },
-  { label: "Expenses", page: "expenses", href: "/lab/expenses", icon: Wallet },
-  { label: "Analytics", page: "analytics", href: "/lab/analytics", icon: Activity },
-  { label: "Manage users", page: "manage_users", href: "/lab/manage-users", icon: Users },
-  { label: "Print requests", page: "print_requests", href: "/lab/print-requests", icon: Printer },
-  { label: "My print requests", page: "my_print_requests", href: "/lab/my-print-requests", icon: Printer },
-  { label: "Settings", page: "settings", href: "/lab/settings", icon: Settings },
-  { label: "Trash bin", page: "trash_bin", href: "/lab/trash-bin", icon: Archive },
-  { label: "Help", page: "help", href: "/lab/help", icon: CircleHelp },
+type NavItem = {
+  label: string;
+  page: string;
+  href: string;
+  emoji: string;
+};
+
+const NAVIGATION_ITEMS: NavItem[] = [
+  { label: "Dashboard", page: "dashboard", href: "/lab", emoji: "🏠" },
+  { label: "Test Billing", page: "test_billing", href: "/lab/test-billing", emoji: "🧾" },
+  { label: "Tests", page: "tests", href: "/lab/tests", emoji: "🧪" },
+  { label: "Departments", page: "departments", href: "/lab/departments", emoji: "🗂️" },
+  { label: "Samples", page: "samples", href: "/lab/samples", emoji: "🧫" },
+  { label: "Patients", page: "patients", href: "/lab/patients", emoji: "👥" },
+  { label: "Reports", page: "reports", href: "/lab/reports", emoji: "📄" },
+  { label: "Invoice History", page: "invoice_history", href: "/lab/invoice-history", emoji: "📚" },
+  { label: "Referring Doctors", page: "referring_doctors", href: "/lab/referring-doctors", emoji: "🩺" },
+  { label: "Reagent Stock", page: "reagent_stock", href: "/lab/reagent-stock", emoji: "📦" },
+  { label: "Expenses", page: "expenses", href: "/lab/expenses", emoji: "💸" },
+  { label: "Analytics", page: "analytics", href: "/lab/analytics", emoji: "📈" },
+  { label: "Manage Users", page: "manage_users", href: "/lab/manage-users", emoji: "🔐" },
+  { label: "Print Requests", page: "print_requests", href: "/lab/print-requests", emoji: "🖨️" },
+  { label: "My Print Requests", page: "my_print_requests", href: "/lab/my-print-requests", emoji: "🖨️" },
+  { label: "Settings", page: "settings", href: "/lab/settings", emoji: "⚙️" },
+  { label: "Trash Bin", page: "trash_bin", href: "/lab/trash-bin", emoji: "🗑️" },
+  { label: "Labs", page: "labs", href: "/platform", emoji: "🏢" },
+  { label: "Demo", page: "demo", href: "/lab/demo", emoji: "🎭" },
+  { label: "Help", page: "help", href: "/lab/help", emoji: "❓" },
+  { label: "My Reports", page: "my_reports", href: "/portal", emoji: "📄" },
 ];
 
 const mobileViewport = "(max-width: 760px)";
@@ -78,7 +78,9 @@ export function WorkspaceShell({
   userName,
   roleLabel,
   grantedPages,
-  stockAlerts,
+  stockAlerts = [],
+  labLogo = null,
+  platformMode = false,
 }: WorkspaceShellProps) {
   const pathname = usePathname();
   const mobileViewportMatch = useSyncExternalStore(subscribeToViewport, getMobileViewport, () => false);
@@ -86,23 +88,25 @@ export function WorkspaceShell({
   const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [isDark, setIsDark] = useState(false);
+  const [isLargeText, setIsLargeText] = useState(false);
+
   const collapsed = sidebarOverride ?? mobileViewportMatch;
-  const initials = userName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("");
 
   useEffect(() => {
-    const storedTheme = window.localStorage.getItem("labcore-theme");
-    const useDarkTheme =
-      storedTheme === "dark" ||
-      (storedTheme === null &&
-        window.matchMedia("(prefers-color-scheme: dark)").matches);
-    const useLargeText = window.localStorage.getItem("labcore-large-text") === "true";
-    document.documentElement.dataset.theme = useDarkTheme ? "dark" : "light";
-    document.documentElement.classList.toggle("large-text", useLargeText);
+    const timer = window.setTimeout(() => {
+      const storedTheme = window.localStorage.getItem("labcore-theme");
+      const dark =
+        storedTheme === "dark" ||
+        (storedTheme === null && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      const large = window.localStorage.getItem("labcore-large-text") === "true";
+
+      document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      document.documentElement.classList.toggle("lg", large);
+      setIsDark(dark);
+      setIsLargeText(large);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -113,156 +117,266 @@ export function WorkspaceShell({
   }, []);
 
   function toggleTheme() {
-    const next = document.documentElement.dataset.theme !== "dark";
-    document.documentElement.dataset.theme = next ? "dark" : "light";
+    const next = !isDark;
+    setIsDark(next);
+    document.documentElement.setAttribute("data-theme", next ? "dark" : "light");
     window.localStorage.setItem("labcore-theme", next ? "dark" : "light");
   }
 
   function toggleTextSize() {
-    const next = !document.documentElement.classList.contains("large-text");
-    document.documentElement.classList.toggle("large-text", next);
+    const next = !isLargeText;
+    setIsLargeText(next);
+    document.documentElement.classList.toggle("lg", next);
     window.localStorage.setItem("labcore-large-text", String(next));
   }
 
-  const visibleNavigation = navigation.filter((item) => grantedPages.includes(item.page));
-  const currentPage = navigation.find((item) => item.href === pathname);
+  // Filter visible items based on granted pages or fallback
+  const visibleNavigation = NAVIGATION_ITEMS.filter((item) => {
+    if (platformMode) {
+      return ["labs", "demo", "help"].includes(item.page);
+    }
+    return grantedPages.includes(item.page);
+  }).map((item) => {
+    if (platformMode && item.page === "help") {
+      return { ...item, href: "/platform/help" };
+    }
+    if (platformMode && item.page === "demo") {
+      return { ...item, href: "/platform/demo" };
+    }
+    return item;
+  });
+
+  // Current page detection
+  const currentPage = visibleNavigation.find((item) => {
+    if (item.href === "/lab" || item.href === "/platform") return pathname === item.href;
+    return pathname.startsWith(item.href);
+  }) || (platformMode ? { label: "Labs", emoji: "🏢" } : { label: "Dashboard", emoji: "🏠" });
+
+  const formattedDate = currentDate
+    ? new Intl.DateTimeFormat("en", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      }).format(new Date(`${currentDate}T12:00:00`))
+    : "";
+
+  const alertCount = stockAlerts.length;
 
   return (
-    <div className="workspace">
-      <aside className={`workspace-sidebar ${collapsed ? "is-collapsed" : "is-expanded"}`}>
-        <Link className="workspace-brand" href="/lab" aria-label={`${labName} dashboard`}>
-          {collapsed ? (
-            <Logo className="workspace-brand-mark" />
-          ) : (
-            <Logo variant="horizontal" theme="dark" />
-          )}
+    <div className="shell flex min-h-screen">
+      {/* Sidebar */}
+      <aside
+        className={`workspace-sidebar flex flex-col sticky top-0 h-screen overflow-y-auto z-20 ${
+          collapsed ? "c is-collapsed w-[62px] px-2 py-3.5" : "w-[208px] px-2.5 py-3.5"
+        }`}
+        style={{
+          background: "linear-gradient(185deg, #13368f 0%, #0d2966 45%, #081b3d 100%)",
+          color: "#cfdcf3",
+          transition: "width 0.3s, padding 0.3s",
+        }}
+      >
+        <Link
+          href={platformMode ? "/platform" : "/lab"}
+          className={`flex items-center gap-2 px-2 py-3 mb-1 text-white font-bold no-underline ${
+            collapsed ? "justify-center" : ""
+          }`}
+          aria-label="LabCore homepage"
+        >
+          <div className="lg0 w-[34px] h-[34px] rounded-lg bg-white flex items-center justify-center p-1 shadow-sm shrink-0">
+            <Logo variant="mark" theme="light" className="w-full h-full" />
+          </div>
+          {!collapsed && <span className="lb text-[17px] tracking-tight">LabCore</span>}
         </Link>
-        <div className="workspace-nav-label">{!collapsed && "WORKSPACE"}</div>
-        <nav aria-label="Laboratory workspace">
-          {visibleNavigation.map(({ label, href, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              title={collapsed ? label : undefined}
-              aria-current={pathname === href ? "page" : undefined}
-              className={`workspace-nav-link${pathname === href ? " is-active" : ""}`}
-            >
-              <Icon size={19} aria-hidden="true" />
-              {!collapsed && <span>{label}</span>}
-            </Link>
-          ))}
+
+        <nav className="flex flex-col gap-1 flex-1" aria-label="Main Navigation">
+          {visibleNavigation.map(({ label, href, emoji }) => {
+            const isActive =
+              href === "/lab" || href === "/platform"
+                ? pathname === href
+                : pathname.startsWith(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                title={collapsed ? label : undefined}
+                className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium no-underline transition-all ${
+                  isActive
+                    ? "on text-white"
+                    : "text-[#cfdcf3] hover:text-white"
+                } ${collapsed ? "justify-center !px-0" : ""}`}
+                style={
+                  isActive
+                    ? {
+                        background: "linear-gradient(90deg, #0d9ab4, #0d2966aa)",
+                        boxShadow: "0 4px 14px #0d9ab455, inset 3px 0 0 #a7f3d0",
+                      }
+                    : undefined
+                }
+              >
+                <span className="ic text-[17px] shrink-0 w-5 text-center transition-transform">{emoji}</span>
+                {!collapsed && <span className="lb truncate">{label}</span>}
+              </Link>
+            );
+          })}
         </nav>
-        <div className="workspace-sidebar-footer">
-          <Building2 size={16} aria-hidden="true" />
-          {!collapsed && <span title={labName}>{labName}</span>}
-        </div>
+
+        {!collapsed && (
+          <div className="pt-3 pb-1 border-t border-white/10 text-[11px] text-[#93a9cc] truncate px-2">
+            <span title={labName}>🏢 {labName}</span>
+          </div>
+        )}
       </aside>
 
-      <div className="workspace-main">
-        <header className="workspace-header">
-          <div className="workspace-header-lab">
-            <Link className="workspace-header-logo" href="/lab" aria-label="LabCore dashboard">
-              <Logo theme="light" className="workspace-header-mark" />
-            </Link>
+      {/* Main Column */}
+      <div className="col flex-1 min-w-0 flex flex-col">
+        {/* Header (60px translucent) */}
+        <header
+          className="sticky top-0 z-30 flex items-center justify-between gap-2.5 px-4 h-[60px] border-b border-[var(--line)] shadow-xs"
+          style={{
+            background: "color-mix(in srgb, var(--card) 82%, transparent)",
+            backdropFilter: "blur(8px)",
+          }}
+        >
+          {/* Left: LabCore mark + lab name + subtitle + toggle arrow */}
+          <div className="hl flex items-center gap-2.5 min-w-0">
+            <div className="lg0 w-[34px] h-[34px] rounded-lg bg-white flex items-center justify-center p-1 shadow-xs shrink-0" data-lab-logo={labLogo ? "set" : "none"}>
+              <Logo variant="mark" theme="light" className="w-full h-full" />
+            </div>
+            <div className="hn flex flex-col leading-tight min-w-0">
+              <b className="nm truncate max-w-[160px] sm:max-w-[200px] text-[13px] font-bold text-[var(--ink)]">
+                {labName}
+              </b>
+            </div>
             <button
               type="button"
-              className="workspace-icon-button workspace-collapse"
-              onClick={() => setSidebarOverride(!collapsed)}
+              className={`arrow ${collapsed ? "r" : ""}`}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              onClick={() => setSidebarOverride(!collapsed)}
             >
-              <ChevronLeft className={collapsed ? "is-rotated" : ""} size={19} />
+              ‹
             </button>
-            <div className="workspace-lab-name">
-              <strong title={labName}>{labName}</strong>
-              <span>Laboratory workspace</span>
-            </div>
           </div>
 
-          <div className="workspace-header-title">
-            {currentPage ? <currentPage.icon size={18} /> : <LayoutDashboard size={18} />}
-            <span>{currentPage?.label ?? "Dashboard"}</span>
-          </div>
+          {/* Centred page emoji + title */}
+          <h2 className="m-0 text-[16px] sm:text-[18px] font-bold text-center flex items-center justify-center gap-2 text-[var(--ink)] truncate">
+            <span className="ti text-xl">{currentPage.emoji}</span>
+            <span className="truncate">{currentPage.label}</span>
+          </h2>
 
-          <div className="workspace-header-actions">
-            <span className="workspace-date">
-              {currentDate
-                ? new Intl.DateTimeFormat("en", {
-                    weekday: "short",
-                    day: "numeric",
-                    month: "short",
-                  }).format(new Date(`${currentDate}T12:00:00`))
-                : ""}
-            </span>
-            <div className="workspace-popover">
+          {/* Right actions */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <span className="chip2 hidden sm:inline-block">📅 {formattedDate}</span>
+
+            {/* Notifications Bell */}
+            <div className="relative">
               <button
                 type="button"
-                className="workspace-icon-button"
+                className={`hb ${alertCount > 0 ? "rg" : ""}`}
                 aria-label="Notifications"
-                aria-expanded={notificationsOpen}
                 onClick={() => {
-                  setNotificationsOpen((value) => !value);
+                  setNotificationsOpen(!notificationsOpen);
                   setAccountOpen(false);
                 }}
               >
-                <Bell size={18} />
+                🔔
+                {alertCount > 0 && <b>{alertCount > 99 ? "99+" : alertCount}</b>}
               </button>
+
               {notificationsOpen && (
-                <div className="workspace-menu workspace-notifications">
-                  <strong>Notifications</strong>
-                  {stockAlerts.length === 0 ? (
-                    <p>No low-stock alerts.</p>
-                  ) : (
-                    stockAlerts.map((alert) => (
-                      <p key={`${alert.name}-${alert.quantity}-${alert.reorderLevel}`}>
-                        <strong>{alert.name}</strong>: {alert.quantity} remaining; reorder at {alert.reorderLevel}.
-                      </p>
+                <div className="dd nl">
+                  <div className="flex justify-between items-center px-1.5 py-1 border-b border-[var(--line)]">
+                    <b className="text-[13px]">Notifications</b>
+                    <span className="text-[11px] text-[var(--mut)]">{alertCount} alert(s)</span>
+                  </div>
+                  {alertCount > 0 ? (
+                    stockAlerts.map((alert, i) => (
+                      <Link
+                        key={i}
+                        href={alert.href || "/lab/reagent-stock"}
+                        onClick={() => setNotificationsOpen(false)}
+                        className="nt"
+                      >
+                        <span className="text-base shrink-0">{alert.emoji || (alert.severity === "b" ? "🚫" : "📉")}</span>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-[12px] font-medium leading-snug">
+                            {alert.message || `${alert.name} (${alert.quantity ?? 0} left, reorder at ${alert.reorderLevel ?? 0})`}
+                          </div>
+                          <span className={`bd mt-1 ${alert.severity === "b" ? "b" : "w"}`}>
+                            {alert.severity === "b" ? "Urgent" : "Soon"}
+                          </span>
+                        </div>
+                      </Link>
                     ))
+                  ) : (
+                    <div className="ok py-4">
+                      <div className="okc">✅</div>
+                      <b className="text-[14px]">All caught up</b>
+                      <small className="text-[11px] text-[var(--mut)]">No alerts or pending items right now.</small>
+                    </div>
                   )}
                 </div>
               )}
             </div>
-            <div className="workspace-popover">
+
+            {/* Avatar & Account Menu */}
+            <div className="relative">
               <button
                 type="button"
-                className="workspace-avatar"
+                className="p-0 border-0 bg-transparent rounded-lg cursor-pointer"
                 aria-label="Account menu"
-                aria-expanded={accountOpen}
                 onClick={() => {
-                  setAccountOpen((value) => !value);
+                  setAccountOpen(!accountOpen);
                   setNotificationsOpen(false);
                 }}
               >
-                {initials || "LS"}
-              </button>
-              {accountOpen && (
-                <div className="workspace-menu workspace-account-menu">
-                  <div className="workspace-account">
-                    <strong>{userName}</strong>
-                    <span>{roleLabel}</span>
+                {labLogo ? (
+                  <img src={labLogo} alt="" className="lg0 w-[34px] h-[34px] rounded-lg object-cover" />
+                ) : (
+                  <div className="lg0 w-[34px] h-[34px] rounded-lg bg-white flex items-center justify-center p-1 shadow-xs border border-[var(--line)]">
+                    <Logo variant="mark" theme="light" className="w-full h-full" />
                   </div>
-                  <button type="button" className="workspace-setting" onClick={toggleTheme}>
-                    <span>Dark theme</span>
-                    <span className="workspace-switch workspace-theme-switch" aria-hidden="true" />
-                  </button>
-                  <button type="button" className="workspace-setting" onClick={toggleTextSize}>
-                    <span>Large text</span>
-                    <span className="workspace-switch workspace-text-switch" aria-hidden="true">
-                      <span>A</span><span>A+</span>
-                    </span>
-                  </button>
-                  <form action={signOut}>
-                    <button className="workspace-sign-out" type="submit">Sign out</button>
-                  </form>
+                )}
+              </button>
+
+              {accountOpen && (
+                <div className="dd min-w-[190px]">
+                  <div className="px-2 py-1.5 border-b border-[var(--line)]">
+                    <b className="block text-[13px] truncate">{userName}</b>
+                    <small className="text-[11px] text-[var(--mut)]">{roleLabel}</small>
+                  </div>
+                  <div className="row">
+                    <span>Theme</span>
+                    <button
+                      type="button"
+                      className={`sw ${isDark ? "on" : ""}`}
+                      aria-label="Toggle theme"
+                      onClick={toggleTheme}
+                    />
+                  </div>
+                  <div className="row">
+                    <span>Text size</span>
+                    <button
+                      type="button"
+                      className={`sw tx ${isLargeText ? "on" : ""}`}
+                      aria-label="Toggle text size"
+                      onClick={toggleTextSize}
+                    />
+                  </div>
+                  <div className="pt-1 mt-1 border-t border-[var(--line)]">
+                    <form action={signOut}>
+                      <button type="submit" className="btn g s w-full text-left">
+                        Sign out
+                      </button>
+                    </form>
+                  </div>
                 </div>
               )}
             </div>
-            <Link className="workspace-search-link" href="/lab/patients#patient-search" aria-label="Search patients">
-              <Search size={17} />
-            </Link>
           </div>
         </header>
-        <main className="workspace-content">{children}</main>
+
+        {/* Content area */}
+        <main className="p-4 sm:p-5 flex-1">{children}</main>
       </div>
     </div>
   );

@@ -34,6 +34,17 @@ values
   ('20000000-0000-4000-8000-000000000205', '20000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000022', 'ECG', '12-lead ECG', 'ecg', 60, 15, 120, null)
 on conflict (id) do nothing;
 
+insert into public.reagent_stock (id, lab_id, name, quantity, reorder_level, unit_price)
+values (
+  '10000000-0000-4000-8000-000000000701',
+  '10000000-0000-4000-8000-000000000001',
+  'Demo low-stock control reagent',
+  0,
+  5,
+  0
+)
+on conflict (id) do nothing;
+
 insert into public.resources (id, lab_id, name, resource_type)
 values
   ('10000000-0000-4000-8000-000000000301', '10000000-0000-4000-8000-000000000001', 'Collection Room 1', 'collection_room'),

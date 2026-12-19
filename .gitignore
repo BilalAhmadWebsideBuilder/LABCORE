@@ -2,6 +2,7 @@
 
 # dependencies
 /node_modules
+/parity/node_modules/
 /.pnp
 .pnp.*
 .yarn/*
@@ -16,6 +17,7 @@
 # next.js
 /.next/
 /.next-build/
+/.next-parity/
 /out/
 
 # production
@@ -35,6 +37,12 @@ yarn-error.log*
 .env
 .env.*
 !/.env.example
+/parity/accounts.local.json
+/parity/output/
+/parity/out/
+/supabase/.temp/
+/supabase/.branches/
+/.tmp/
 
 # vercel
 .vercel

@@ -1,0 +1,63 @@
+/* LabCore login page — fully self-contained and namespaced (.lc-*).
+   It does NOT depend on globals.css, Tailwind or any other token, so it renders correctly
+   even if the rest of the CSS is missing or conflicting. Colours = LabCore logo palette. */
+@keyframes lc-up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes lc-flo{0%,100%{transform:translateY(0)}50%{transform:translateY(-22px)}}
+@keyframes lc-wob{50%{transform:scaleY(.94)}}
+@keyframes lc-bub{from{transform:translateY(0);opacity:.9}to{transform:translateY(-30px);opacity:0}}
+@keyframes lc-rip{to{transform:scale(3.4);opacity:0}}
+
+.lc-login{--ink:#0b1f4a;--mut:#5a6f94;--line:#d5e1f2;--card:#fff;--bg:#eef4fb;--pri:#0d9ab4;--acc:#25c6bc;--bad:#b42318;--bbg:#fde4e1;
+  height:100vh;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;background:var(--bg);color:var(--ink);
+  font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.lc-login *,.lc-login *::before,.lc-login *::after{box-sizing:border-box}
+
+/* ---------- left hero ---------- */
+.lc-brand{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px 36px;color:#dbe8fb;
+  background:linear-gradient(160deg,#081b3d 0%,#0d2966 55%,#13368f 100%)}
+.lc-brand-inner{width:100%;max-width:440px;display:flex;flex-direction:column;gap:12px}
+.lc-brand::before{content:"";position:absolute;width:520px;height:520px;left:-170px;bottom:-210px;border:1px solid #ffffff14;border-radius:50%}
+.lc-brand::after{content:"";position:absolute;width:460px;height:460px;right:-80px;top:18%;background:radial-gradient(circle,#1d4fd855,transparent 65%)}
+.lc-brand>*{position:relative;z-index:1}
+.lc-lock{display:flex;align-items:center;gap:12px}
+.lc-logo{width:44px;height:44px;display:grid;place-items:center;flex:none}
+.lc-word{margin:0;font-size:32px;line-height:1;font-weight:700;letter-spacing:-.02em;color:#fff}
+.lc-word span{background:linear-gradient(135deg,#25c6bc,#0d9ab4);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lc-tag{margin:3px 0 0;font-size:12px;color:#ffffffd9}
+.lc-lead{max-width:44ch;margin:0;color:#aac4ea;font-size:13.5px}
+.lc-bub{position:absolute!important;z-index:0!important;border-radius:50%;background:#25c6bc22;animation:lc-flo 6s ease-in-out infinite}
+.lc-ill{display:block;width:100%;max-width:360px;max-height:190px;margin:2px auto;height:auto}
+.lc-ill .lc-lq{transform-origin:50% 100%;transform-box:fill-box;animation:lc-wob 3s ease-in-out infinite}
+.lc-ill .lc-bb{animation:lc-bub 3s ease-in infinite}
+.lc-ill .lc-fm{animation:lc-flo 5s ease-in-out infinite}
+.lc-fl{display:grid;gap:7px;margin-top:2px;width:100%}
+.lc-fl span{display:flex;gap:8px;align-items:center;padding:7px 12px;border-radius:10px;background:#ffffff14;border:1px solid #ffffff22;color:#e8f0ff;font-size:13px;animation:lc-up .6s ease both}
+.lc-fl span:nth-child(2){animation-delay:.12s}.lc-fl span:nth-child(3){animation-delay:.24s}.lc-fl span:nth-child(4){animation-delay:.36s}
+
+/* ---------- right form ---------- */
+.lc-form{display:flex;flex-direction:column;justify-content:center;gap:12px;width:100%;max-width:460px;margin:0 auto;padding:28px 40px;animation:lc-up .5s ease both}
+.lc-form h2{margin:0;font-size:26px;font-weight:700;color:var(--ink)}
+.lc-sub{margin:-8px 0 4px;color:var(--mut)}
+.lc-row{display:flex;justify-content:space-between;align-items:baseline}
+.lc-form label{display:block;margin:0 0 4px;font-size:12px;font-weight:500;color:var(--mut)}
+.lc-form input{width:100%;padding:10px 12px;font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;transition:border-color .2s,box-shadow .2s}
+.lc-form input:focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 3px #25c6bc55}
+.lc-link{font-size:12px;color:#0a7f95;text-decoration:none}.lc-link:hover{text-decoration:underline}
+.lc-btn{position:relative;overflow:hidden;width:100%;padding:11px 14px;border:0;border-radius:8px;font:inherit;font-weight:600;color:#fff;cursor:pointer;
+  background:linear-gradient(135deg,#25c6bc 0%,#0d9ab4 100%);box-shadow:0 2px 6px #0d9ab433;transition:transform .15s,box-shadow .2s,filter .2s}
+.lc-btn:hover{transform:translateY(-2px);box-shadow:0 7px 16px #0d9ab455;filter:brightness(1.05)}
+.lc-btn:active{transform:scale(.97)}.lc-btn[disabled]{opacity:.7;cursor:wait;transform:none}
+.lc-err{padding:10px 12px;border-radius:10px;background:var(--bbg);color:var(--bad);border:1px solid #f4c0bb}
+.lc-demo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lc-demo button{padding:8px 10px;text-align:left;font:inherit;font-weight:600;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;cursor:pointer;transition:transform .2s,border-color .2s}
+.lc-demo button:hover{transform:translateY(-2px);border-color:var(--pri)}
+.lc-demo small{display:block;font-weight:400;color:var(--mut)}
+.lc-foot{display:flex;justify-content:space-between;margin-top:8px;font-size:12px;color:var(--mut)}
+.lc-ripple{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#fff7;pointer-events:none;animation:lc-rip .6s ease-out forwards}
+
+@media (max-width:860px){
+  .lc-login{grid-template-columns:1fr;height:auto;min-height:100vh;overflow:visible}
+  .lc-brand{padding:28px}
+  .lc-form{padding:26px;max-width:none}
+}
+@media (prefers-reduced-motion:reduce){.lc-login *{animation:none!important;transition:none!important}}
