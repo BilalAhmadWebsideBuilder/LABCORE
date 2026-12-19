@@ -1,3 +1,5 @@
+begin;
+
 lock table public.samples in access exclusive mode;
 
 alter table public.samples disable trigger guard_sample_mutations;
@@ -129,3 +131,5 @@ $$;
 
 revoke all on function public.get_lab_sample_board(uuid) from public, anon;
 grant execute on function public.get_lab_sample_board(uuid) to authenticated;
+
+commit;

@@ -2,6 +2,8 @@
 -- Rollback: restore a database backup or remove only the objects added by this file after all dependent repair files are reversed.
 -- Run only once on a test project, then once on the intended project when verified.
 
+begin;
+
 lock table public.samples in access exclusive mode;
 
 alter table public.samples disable trigger guard_sample_mutations;
@@ -133,3 +135,5 @@ $$;
 
 revoke all on function public.get_lab_sample_board(uuid) from public, anon;
 grant execute on function public.get_lab_sample_board(uuid) to authenticated;
+
+commit;
