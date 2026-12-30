@@ -8,8 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "npm run test:integration",
-    "test:integration": "npx supabase test db"
+    "test": "node scripts/db/run-tests.mjs",
+    "test:integration": "node scripts/db/run-tests.mjs",
+    "db:migrate": "node scripts/db/migrate-all.mjs",
+    "preview:screenshots": "node parity/shoot-preview.mjs",
+    "seed:dev-superadmin": "node scripts/seed-dev-superadmin.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.8",
@@ -32,9 +35,18 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "embedded-postgres": "^19.0.0-beta.20",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "pg": "^8.23.1",
+    "pixelmatch": "^8.0.0",
+    "playwright": "^1.66.0",
+    "pngjs": "^7.0.0",
+    "supabase": "2.122.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
+  },
+  "allowScripts": {
+    "@embedded-postgres/windows-x64@19.0.0-beta.20": true
   }
 }

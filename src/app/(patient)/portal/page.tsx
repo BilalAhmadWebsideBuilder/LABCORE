@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import Link from "next/link";
 import { signOut } from "@/app/actions/auth";
 import { Logo } from "@/components/brand/Logo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { connection } from "next/server";
 
 export const metadata = { robots: { index: false, follow: false } };
 export const instant = false;
@@ -37,6 +39,7 @@ const patientReportsSchema = z.array(z.object({
 }));
 
 export default async function PatientPortal() {
+  await connection();
   const supabase = await createSupabaseServerClient();
   const { data: claims, error: claimsError } = await supabase.auth.getClaims();
   if (claimsError || typeof claims?.claims?.sub !== "string") redirect("/login");
@@ -75,7 +78,10 @@ export default async function PatientPortal() {
             <h1 className="mt-2 font-heading text-2xl font-bold">Your published reports</h1>
             <p className="mt-2 text-sm text-[#4A5A60]">Only reports published by your laboratory are shown here.</p>
           </div>
-          <form action={signOut}><button className="rounded-lg border border-[#DCE6E8] px-4 py-2 text-sm font-semibold">Sign out</button></form>
+          <div className="flex items-center gap-3">
+            <Link className="text-sm font-semibold text-[#0A7490]" href="/portal/help">Help</Link>
+            <form action={signOut}><button className="rounded-lg border border-[#DCE6E8] px-4 py-2 text-sm font-semibold">Sign out</button></form>
+          </div>
         </header>
         <div className="mt-8 space-y-4">
           {parsedReports.data.length === 0 ? (

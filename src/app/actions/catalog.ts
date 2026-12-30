@@ -47,6 +47,7 @@ const doctorSchema = z.object({
 
 const reagentSchema = z.object({
   name: z.string().trim().min(1).max(120),
+  initialQuantity: z.coerce.number().finite().min(0).max(100000000),
   reorderLevel: z.coerce.number().finite().min(0).max(100000000),
   expiryDate: z.union([z.literal(""), z.iso.date()]),
   supplier: z.string().trim().max(120),
@@ -97,6 +98,7 @@ export async function saveLabCatalogItem(
     specialty: formData.get("specialty") || "",
     commissionPercent: formData.get("commissionPercent") || "0",
     address: formData.get("address") || "",
+    initialQuantity: formData.get("initialQuantity") || "0",
     reorderLevel: formData.get("reorderLevel") || "0",
     expiryDate: formData.get("expiryDate") || "",
     supplier: formData.get("supplier") || "",
@@ -164,6 +166,7 @@ export async function saveLabCatalogItem(
     }
     values = {
       name: parsed.data.name,
+      initial_quantity: parsed.data.initialQuantity,
       reorder_level: parsed.data.reorderLevel,
       expiry_date: parsed.data.expiryDate || null,
       supplier: parsed.data.supplier,
@@ -246,6 +249,54 @@ export async function saveLabCatalogItem(
     error: null,
     success: kind === "category" ? "Department saved." : kind === "test" ? "Test saved." : "Record saved.",
   };
+}
+
+export async function recordLabReagentMovement(
+  _previousState: CatalogActionState,
+  formData: FormData,
+): Promise<CatalogActionState> {
+  const parsed = z.object({
+    reagentId: z.uuid(),
+    movementType: z.enum(["received", "adjustment_increase", "adjustment_decrease"]),
+    quantity: z.coerce.number().finite().positive().max(100000000),
+    note: z.string().trim().min(2).max(240),
+    reference: z.string().trim().max(80),
+  }).safeParse({
+    reagentId: formData.get("reagentId"),
+    movementType: formData.get("movementType"),
+    quantity: formData.get("quantity"),
+    note: formData.get("note"),
+    reference: formData.get("reference") || "",
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Enter valid stock movement details.", success: null };
+  }
+
+  const membership = await requireMembership([
+    "lab_admin", "lab_manager", "receptionist", "technician", "billing_staff", "reporting_doctor",
+  ]);
+  const supabase = await createSupabaseServerClient();
+  const { data: allowed, error: permissionError } = await supabase.rpc("has_lab_permission", {
+    target_lab: membership.labId,
+    target_permission: "inventory.manage",
+  });
+  if (permissionError) return { error: initialError(permissionError), success: null };
+  if (!allowed) return { error: "Your laboratory role cannot change reagent stock.", success: null };
+
+  const { error } = await supabase.rpc("record_lab_reagent_movement", {
+    p_lab_id: membership.labId,
+    p_reagent_id: parsed.data.reagentId,
+    p_movement_type: parsed.data.movementType,
+    p_quantity: parsed.data.quantity,
+    p_note: parsed.data.note,
+    p_reference: parsed.data.reference || null,
+  });
+  if (error) {
+    console.error("Could not record reagent stock movement:", error);
+    return { error: initialError(error), success: null };
+  }
+  revalidatePath("/lab/reagent-stock");
+  return { error: null, success: "Stock movement recorded." };
 }
 
 export async function recordReagentMovement(

@@ -34,6 +34,17 @@ values
   ('20000000-0000-4000-8000-000000000205', '20000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000022', 'ECG', '12-lead ECG', 'ecg', 60, 15, 120, null)
 on conflict (id) do nothing;
 
+insert into public.reagent_stock (id, lab_id, name, quantity, reorder_level, unit_price)
+values (
+  '10000000-0000-4000-8000-000000000701',
+  '10000000-0000-4000-8000-000000000001',
+  'Demo low-stock control reagent',
+  0,
+  5,
+  0
+)
+on conflict (id) do nothing;
+
 insert into public.resources (id, lab_id, name, resource_type)
 values
   ('10000000-0000-4000-8000-000000000301', '10000000-0000-4000-8000-000000000001', 'Collection Room 1', 'collection_room'),
@@ -54,8 +65,8 @@ on conflict (lab_id, weekday) do nothing;
 
 insert into public.patients (id, lab_id, patient_code, full_name, phone)
 values
-  ('10000000-0000-4000-8000-000000000501', '10000000-0000-4000-8000-000000000001', 'LN-2026-000001', 'Demo Patient One', '+15550000101'),
-  ('20000000-0000-4000-8000-000000000601', '20000000-0000-4000-8000-000000000002', 'NL-2026-000001', 'Demo Patient Two', '+15550000102')
+  ('10000000-0000-4000-8000-000000000501', '10000000-0000-4000-8000-000000000001', 'LN-2026-000001', 'Demo Patient One', '555-0100'),
+  ('20000000-0000-4000-8000-000000000601', '20000000-0000-4000-8000-000000000002', 'NL-2026-000001', 'Demo Patient Two', '555-0101')
 on conflict (id) do nothing;
 
 insert into public.patient_code_counters (lab_id, code_year, last_value)

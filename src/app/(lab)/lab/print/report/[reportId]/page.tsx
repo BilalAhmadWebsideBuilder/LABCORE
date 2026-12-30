@@ -7,6 +7,7 @@ import { requireMembership } from "@/lib/auth/authorization";
 import { LAB_DASHBOARD_ROLES } from "@/lib/auth/roles";
 import { getDatabaseSetupMessage } from "@/lib/db/migration-status";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { connection } from "next/server";
 
 export const metadata = { robots: { index: false, follow: false } };
 
@@ -36,6 +37,7 @@ export default async function ReportPrintPage({
 }: {
   params: Promise<{ reportId: string }>;
 }) {
+  await connection();
   const { reportId } = await params;
   const membership = await requireMembership(LAB_DASHBOARD_ROLES);
   const supabase = await createSupabaseServerClient();

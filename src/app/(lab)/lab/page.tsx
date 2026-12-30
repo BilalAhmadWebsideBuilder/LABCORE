@@ -1,17 +1,48 @@
-import { ArrowRight, Package, Users } from "lucide-react";
-import Link from "next/link";
+import { connection } from "next/server";
 import { requireMembership } from "@/lib/auth/authorization";
 import { LAB_DASHBOARD_ROLES } from "@/lib/auth/roles";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getDatabaseSetupMessage } from "@/lib/db/migration-status";
 import { DatabaseSetupNotice } from "@/components/workspace/DatabaseSetupNotice";
 import { PageLoadErrorNotice } from "@/components/workspace/PageLoadErrorNotice";
+import {
+  DashboardView,
+  type DashboardInvoice,
+  type DashboardReagent,
+} from "@/components/dashboard/DashboardView";
 
 export const instant = false;
 
+type LabFinancialSummary = {
+  revenue: number | string;
+  revenue_today: number | string;
+  outstanding: number | string;
+  invoices_today: number | string;
+  invoices_total: number | string;
+  revenue_by_department: Array<{ department: string; revenue: number | string }>;
+  collections_by_day: Array<{ date: string; amount: number | string }>;
+};
+
+function dateKeyInTimezone(date: Date, timeZone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(date);
+    const part = (type: string) => parts.find((v) => v.type === type)?.value ?? "";
+    return `${part("year")}-${part("month")}-${part("day")}`;
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
 export default async function LabDashboard() {
+  await connection();
   const membership = await requireMembership(LAB_DASHBOARD_ROLES);
   const supabase = await createSupabaseServerClient();
+
   const { data: hasPageAccess, error: pageAccessError } = await supabase.rpc(
     "has_lab_page_access",
     {
@@ -39,111 +70,173 @@ export default async function LabDashboard() {
     );
   }
 
-  const { data: canReadPatients, error: permissionError } = await supabase.rpc(
-    "has_lab_permission",
-    {
-      target_lab: membership.labId,
-      target_permission: "patients.read",
-    },
-  );
+  const [
+    { data: profile },
+    { data: labSettings },
+    { data: invoiceRows },
+    { data: sampleRows },
+    { data: reportRows },
+    { data: reagentRows },
+  ] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("full_name")
+      .eq("id", membership.userId)
+      .maybeSingle(),
+    supabase
+      .from("lab_settings")
+      .select("timezone, currency")
+      .eq("lab_id", membership.labId)
+      .maybeSingle(),
+    supabase
+      .from("invoices")
+      .select("id, invoice_number, total, created_at, status, patients(full_name), payments(amount, voided_at)")
+      .eq("lab_id", membership.labId)
+      .order("created_at", { ascending: false })
+      .limit(200),
+    supabase
+      .from("samples")
+      .select("id, status")
+      .eq("lab_id", membership.labId)
+      .limit(500),
+    supabase
+      .from("reports")
+      .select("id, status")
+      .eq("lab_id", membership.labId)
+      .limit(500),
+    supabase
+      .from("reagent_stock")
+      .select("name, quantity, reorder_level, expiry_date")
+      .eq("lab_id", membership.labId)
+      .is("deleted_at", null)
+      .limit(200),
+  ]);
 
-  if (permissionError) {
-    const setupMessage = getDatabaseSetupMessage(permissionError);
+  const timeZone = labSettings?.timezone || "Asia/Karachi";
+  const currency = labSettings?.currency || "PKR";
+  const now = new Date();
+  const todayKey = dateKeyInTimezone(now, timeZone);
+  const startOfRange = new Date(`${todayKey}T12:00:00Z`);
+  startOfRange.setUTCDate(startOfRange.getUTCDate() - 6);
+  const rangeFrom = startOfRange.toISOString().slice(0, 10);
+  const { data: billingAccess, error: billingAccessError } = await supabase.rpc("has_lab_permission", {
+    target_lab: membership.labId,
+    target_permission: "billing.read",
+  });
+  if (billingAccessError) {
+    const setupMessage = getDatabaseSetupMessage(billingAccessError);
     if (setupMessage) return <DatabaseSetupNotice message={setupMessage} />;
     return (
       <PageLoadErrorNotice
-        title="Dashboard unavailable"
-        message="We could not verify your dashboard permissions. Please try again later or contact your administrator."
+        title="Financial summary unavailable"
+        message="We could not verify access to financial information. Please try again later."
       />
     );
   }
-
-  let patientCount: number | null = null;
-  let lowStockCount: number | null = null;
-  if (canReadPatients) {
-    const { count, error } = await supabase
-      .from("patients")
-      .select("id", { count: "exact", head: true })
-      .eq("lab_id", membership.labId)
-      .is("deleted_at", null);
-
-    if (error) {
-      const setupMessage = getDatabaseSetupMessage(error);
+  const canViewReceivables = billingAccess === true;
+  let finance: LabFinancialSummary | null = null;
+  if (canViewReceivables) {
+    const { data: financeData, error: financeError } = await supabase.rpc("lab_financial_summary", {
+      p_lab_id: membership.labId,
+      p_from: rangeFrom,
+      p_to: todayKey,
+    });
+    if (financeError) {
+      const setupMessage = getDatabaseSetupMessage(financeError);
       if (setupMessage) return <DatabaseSetupNotice message={setupMessage} />;
       return (
         <PageLoadErrorNotice
-          title="Dashboard unavailable"
-          message="We could not load the laboratory summary. Please try again later or contact your administrator."
+          title="Financial summary unavailable"
+          message="We could not load reconciled billing totals. Please try again later."
         />
       );
     }
-    patientCount = count ?? 0;
+    finance = financeData as LabFinancialSummary;
   }
 
-  const { data: canReadInventory, error: inventoryPermissionError } =
-    await supabase.rpc("has_lab_permission", {
-      target_lab: membership.labId,
-      target_permission: "inventory.read",
-    });
-  if (inventoryPermissionError) {
-    const setupMessage = getDatabaseSetupMessage(inventoryPermissionError);
-    if (setupMessage) return <DatabaseSetupNotice message={setupMessage} />;
-  } else if (canReadInventory) {
-    const { data: inventory, error: inventoryError } = await supabase
-      .from("reagent_stock")
-      .select("quantity, reorder_level")
-      .eq("lab_id", membership.labId)
-      .is("deleted_at", null)
-      .limit(500);
-    if (inventoryError) {
-      const setupMessage = getDatabaseSetupMessage(inventoryError);
-      if (setupMessage) return <DatabaseSetupNotice message={setupMessage} />;
-    } else {
-      lowStockCount = (inventory ?? []).filter(
-        (row) => Number(row.quantity) <= Number(row.reorder_level),
-      ).length;
+  let estimatedProfit: number | null = null;
+  let profitSetupRequired = false;
+
+  const canViewProfit = ["lab_admin", "billing_staff"].includes(membership.role);
+  const canViewStock = ["lab_admin", "lab_manager"].includes(membership.role);
+
+  if (canViewProfit) {
+    const { data: profitData, error: profitError } = await supabase.rpc(
+      "get_lab_estimated_profit",
+      { target_lab: membership.labId },
+    );
+    if (profitError) {
+      profitSetupRequired = true;
+    } else if (typeof profitData === "number") {
+      estimatedProfit = profitData;
+    } else if (typeof profitData === "string") {
+      estimatedProfit = parseFloat(profitData);
     }
   }
 
+  const invoices = invoiceRows ?? [];
+  const samples = sampleRows ?? [];
+  const reports = reportRows ?? [];
+  const reagents = reagentRows ?? [];
+
+  const todayTotal = Number(finance?.revenue_today ?? 0);
+  const todaysInvoicesCount = Number(finance?.invoices_today ?? 0);
+
+  const pipeline = {
+    collected: samples.filter((s) => s.status === "collected" || s.status === "pending").length,
+    processing: samples.filter((s) => s.status === "processing").length,
+    done: samples.filter((s) => s.status === "done").length,
+  };
+
+  const reportsToVerifyCount = reports.filter(
+    (r) => r.status === "entered" || r.status === "pending_review",
+  ).length;
+
+  const totalReceivables = Number(finance?.outstanding ?? 0);
+
+  const lowReagents = reagents.filter(
+    (r) => Number(r.quantity) <= Number(r.reorder_level),
+  );
+
+  const recentInvoices: DashboardInvoice[] = invoices.slice(0, 5).map((inv) => {
+    const patientRecord = Array.isArray(inv.patients) ? inv.patients[0] : inv.patients;
+    return {
+      no: inv.invoice_number || `INV-${inv.id.slice(0, 6)}`,
+      patientName: patientRecord?.full_name || "Patient",
+      total: Number(inv.total) || 0,
+      paid: (Array.isArray(inv.payments) ? inv.payments : []).reduce(
+        (sum, payment) => sum + (payment.voided_at ? 0 : Number(payment.amount) || 0),
+        0,
+      ),
+      date: inv.created_at ? dateKeyInTimezone(new Date(inv.created_at), timeZone) : "",
+    };
+  });
+
+  const reagentAlerts: DashboardReagent[] = lowReagents.map((r) => ({
+    name: r.name,
+    quantity: Number(r.quantity),
+    min: Number(r.reorder_level),
+    expiryDate: r.expiry_date,
+  }));
+
   return (
-    <div className="workspace-page">
-      <div className="workspace-page-heading">
-        <div>
-          <p className="workspace-eyebrow">Laboratory overview</p>
-          <h1>Your workspace</h1>
-          <p className="workspace-page-description">
-            Manage this laboratory’s patient records and continue setup of its workflows.
-          </p>
-        </div>
-      </div>
-
-      <section className="workspace-stat-grid" aria-label="Laboratory summary">
-        <article className="workspace-stat-card">
-          <span className="workspace-stat-icon"><Users size={18} /></span>
-          <p>Registered patients</p>
-          <strong>{patientCount === null ? "Restricted" : patientCount.toLocaleString()}</strong>
-          <span>{patientCount === null ? "Not available for your role" : "In this laboratory"}</span>
-        </article>
-        {lowStockCount !== null && (
-          <article className="workspace-stat-card">
-            <span className="workspace-stat-icon"><Package size={18} /></span>
-            <p>Low-stock reagents</p>
-            <strong>{lowStockCount.toLocaleString()}</strong>
-            <span>At or below reorder level</span>
-          </article>
-        )}
-      </section>
-
-      <section className="workspace-card workspace-next-step">
-        <div className="workspace-next-icon"><Users size={21} /></div>
-        <div>
-          <h2>Patient records</h2>
-          <p>Register a patient or find an existing record in this laboratory.</p>
-        </div>
-        <Link className="workspace-primary-button" href="/lab/patients">
-          Open patients <ArrowRight size={17} />
-        </Link>
-      </section>
-    </div>
+    <DashboardView
+      userName={profile?.full_name || "Staff"}
+      userRole={membership.role}
+      currency={currency}
+      todayCollection={todayTotal}
+      invoiceCount={todaysInvoicesCount}
+      samplesInProgress={pipeline.collected + pipeline.processing}
+      reportsToVerify={reportsToVerifyCount}
+      totalReceivables={totalReceivables}
+      lowReagentCount={lowReagents.length}
+      estimatedProfit={estimatedProfit ?? 0}
+      profitSetupRequired={profitSetupRequired}
+      canViewReceivables={canViewReceivables}
+      canViewStock={canViewStock}
+      canViewProfit={canViewProfit}
+      recentInvoices={recentInvoices}
+      reagentAlerts={reagentAlerts}
+    />
   );
 }

@@ -13,7 +13,52 @@ export type WorkflowActionState = {
   error: string | null;
   success: string | null;
   link?: string | null;
+  invoiceNumber?: string | null;
+  invoiceId?: string | null;
+  receipt?: InvoiceReceiptData | null;
 };
+
+export type InvoiceReceiptData = {
+  lab: { name: string; address: string; city: string; phone: string; email: string; logoPath: string | null };
+  invoice: {
+    no: string; issuedAt: string; paymentMethod: string;
+    paymentStatus: "Paid" | "Partially Paid" | "Unpaid"; cashier: string;
+  };
+  patient: {
+    name: string; patientId: string; age: string; gender: string; phone: string;
+    address: string; referredBy: string; category: "Walk-in" | "Referred"; registeredAt: string;
+  };
+  items: Array<{ name: string; department: string; qty: number; price: number; eta: string }>;
+  totals: { subtotal: number; discount: number; total: number; paid: number; balance: number };
+  currency: string;
+  footer: { terms: string[]; thankYou: string };
+};
+
+const invoiceReceiptSchema = z.object({
+  lab: z.object({
+    name: z.string(), address: z.string(), city: z.string(), phone: z.string(),
+    email: z.string(), logoPath: z.string().nullable(),
+  }),
+  invoice: z.object({
+    no: z.string(), issuedAt: z.string(), paymentMethod: z.string(),
+    paymentStatus: z.enum(["Paid", "Partially Paid", "Unpaid"]), cashier: z.string(),
+  }),
+  patient: z.object({
+    name: z.string(), patientId: z.string(), age: z.string(), gender: z.string(),
+    phone: z.string(), address: z.string(), referredBy: z.string(),
+    category: z.enum(["Walk-in", "Referred"]), registeredAt: z.string(),
+  }),
+  items: z.array(z.object({
+    name: z.string(), department: z.string(), qty: z.number(),
+    price: z.number(), eta: z.string(),
+  })),
+  totals: z.object({
+    subtotal: z.number(), discount: z.number(), total: z.number(),
+    paid: z.number(), balance: z.number(),
+  }),
+  currency: z.string(),
+  footer: z.object({ terms: z.array(z.string()), thankYou: z.string() }),
+});
 
 const emptyState: WorkflowActionState = { error: null, success: null };
 const idSchema = z.uuid();
@@ -32,40 +77,117 @@ export async function createLabInvoice(
   _previousState: WorkflowActionState,
   formData: FormData,
 ): Promise<WorkflowActionState> {
+  const rawPatientId = String(formData.get("patientId") ?? "");
+  const isNewPatient = rawPatientId === "__new__";
+  let invoiceItems: unknown;
+  try {
+    invoiceItems = JSON.parse(String(formData.get("itemsJson") ?? ""));
+  } catch {
+    return { ...emptyState, error: "The selected tests could not be read. Please review the cart." };
+  }
   const parsed = z.object({
-    patientId: idSchema,
     discount: z.coerce.number().finite().min(0).max(100000000),
     discountReason: z.string().trim().max(240),
     initialPayment: z.coerce.number().finite().min(0).max(100000000),
     paymentMethod: z.enum(["cash", "card", "bank_transfer", "mobile_wallet", "other"]),
+    referringDoctorId: z.union([idSchema, z.literal("")]),
+    items: z.array(z.object({
+      serviceId: idSchema,
+      quantity: z.coerce.number().int().min(1).max(20),
+    })).min(1).max(100),
   }).safeParse({
-    patientId: formData.get("patientId"),
     discount: formData.get("discount") || "0",
     discountReason: formData.get("discountReason") || "",
     initialPayment: formData.get("initialPayment") || "0",
     paymentMethod: formData.get("paymentMethod") || "cash",
+    referringDoctorId: formData.get("referringDoctorId") || "",
+    items: invoiceItems,
   });
-  const serviceIds = formData.getAll("serviceIds").filter((value): value is string => typeof value === "string");
-  if (!parsed.success || serviceIds.length === 0 || serviceIds.some((id) => !idSchema.safeParse(id).success)) {
+  if (!parsed.success) {
     return { ...emptyState, error: "Select a patient and at least one valid test." };
   }
-  if (new Set(serviceIds).size !== serviceIds.length) {
-    return { ...emptyState, error: "A test can only be selected once per invoice." };
+  if (!isNewPatient && !idSchema.safeParse(rawPatientId).success) {
+    return { ...emptyState, error: "Select a valid patient." };
+  }
+  if (new Set(parsed.data.items.map((item) => item.serviceId)).size !== parsed.data.items.length) {
+    return { ...emptyState, error: "Each test must appear once with its quantity." };
   }
 
   const membership = await getMembership();
   const supabase = await createSupabaseServerClient();
-  const { data: canBill, error: permissionError } = await supabase.rpc(
-    "has_lab_permission",
-    { target_lab: membership.labId, target_permission: "billing.manage" },
-  );
+  const permissionChecks = [
+    supabase.rpc("has_lab_permission", {
+      target_lab: membership.labId,
+      target_permission: "billing.manage",
+    }),
+    ...(isNewPatient ? [supabase.rpc("has_lab_permission", {
+      target_lab: membership.labId,
+      target_permission: "patients.write",
+    })] : []),
+    ...(parsed.data.discount > 0 ? [supabase.rpc("has_lab_permission", {
+      target_lab: membership.labId,
+      target_permission: "billing.discount",
+    })] : []),
+  ];
+  const permissionResults = await Promise.all(permissionChecks);
+  const permissionError = permissionResults.find((result) => result.error)?.error;
   if (permissionError) return { ...emptyState, error: getErrorMessage(permissionError) };
-  if (!canBill) return { ...emptyState, error: "Your role cannot create invoices." };
+  if (!permissionResults[0].data) {
+    return { ...emptyState, error: "Your role cannot create invoices." };
+  }
+  if (isNewPatient && !permissionResults[1].data) {
+    return { ...emptyState, error: "Your role cannot register new patients." };
+  }
+  const discountCheckIndex = isNewPatient ? 2 : 1;
+  if (parsed.data.discount > 0 && !permissionResults[discountCheckIndex].data) {
+    return { ...emptyState, error: "Your role cannot apply a discount." };
+  }
 
-  const { data, error } = await supabase.rpc("create_lab_invoice", {
+  let newPatient: Record<string, string> | null = null;
+  if (isNewPatient) {
+    const newPatientParsed = z.object({
+      fullName: z.string().trim().min(2).max(120),
+      phone: z.string().trim().min(5).max(32),
+      gender: z.enum(["", "female", "male", "other", "prefer_not_to_say"]),
+      dateOfBirth: z.union([z.literal(""), z.iso.date()]),
+      category: z.enum(["Walk-in", "Referred"]),
+      email: z.string().trim().max(254).email().or(z.literal("")),
+      address: z.string().trim().max(500),
+      clinicalInfo: z.string().trim().max(2000),
+    }).safeParse({
+      fullName: formData.get("newPatientName"),
+      phone: formData.get("newPatientPhone"),
+      gender: formData.get("newPatientGender") || "",
+      dateOfBirth: formData.get("newPatientDateOfBirth") || "",
+      category: formData.get("newPatientCategory") || "Walk-in",
+      email: formData.get("newPatientEmail") || "",
+      address: formData.get("newPatientAddress") || "",
+      clinicalInfo: formData.get("newPatientClinicalInfo") || "",
+    });
+    if (!newPatientParsed.success) {
+      return { ...emptyState, error: "Enter valid new patient details." };
+    }
+    newPatient = {
+      full_name: newPatientParsed.data.fullName,
+      phone: newPatientParsed.data.phone,
+      date_of_birth: newPatientParsed.data.dateOfBirth,
+      gender: newPatientParsed.data.gender,
+      category: newPatientParsed.data.category,
+      email: newPatientParsed.data.email,
+      address: newPatientParsed.data.address,
+      clinical_info: newPatientParsed.data.clinicalInfo,
+    };
+  }
+
+  const { data, error } = await supabase.rpc("complete_lab_invoice", {
     p_lab_id: membership.labId,
-    p_patient_id: parsed.data.patientId,
-    p_service_ids: serviceIds,
+    p_patient_id: isNewPatient ? null : rawPatientId,
+    p_new_patient: newPatient,
+    p_referring_doctor_id: parsed.data.referringDoctorId || null,
+    p_items: parsed.data.items.map((item) => ({
+      service_id: item.serviceId,
+      quantity: item.quantity,
+    })),
     p_discount: parsed.data.discount,
     p_discount_reason: parsed.data.discountReason || null,
     p_initial_payment: parsed.data.initialPayment,
@@ -75,15 +197,55 @@ export async function createLabInvoice(
     console.error("Could not create invoice:", error);
     return { ...emptyState, error: getErrorMessage(error) };
   }
+  const receipt = invoiceReceiptSchema.safeParse(data?.[0]?.receipt);
 
   revalidatePath("/lab");
   revalidatePath("/lab/test-billing");
   revalidatePath("/lab/samples");
   revalidatePath("/lab/invoice-history");
+  revalidatePath("/lab/patients");
+  revalidatePath("/lab/reports");
+  if (!receipt.success) {
+    console.error("Invoice created but receipt data was invalid:", receipt.error);
+    return {
+      ...emptyState,
+      success: `Invoice ${data?.[0]?.invoice_number ?? ""} created.`,
+      error: "The invoice was saved, but its receipt preview could not be prepared. Open it from Invoice History.",
+      invoiceNumber: data?.[0]?.invoice_number ?? null,
+      invoiceId: data?.[0]?.invoice_id ?? null,
+    };
+  }
   return {
     ...emptyState,
     success: `Invoice ${data?.[0]?.invoice_number ?? ""} created.`,
+    invoiceNumber: data?.[0]?.invoice_number ?? null,
+    invoiceId: data?.[0]?.invoice_id ?? null,
+    receipt: receipt.data,
   };
+}
+
+export async function searchBillingPatients(query: string): Promise<Array<{ id: string; label: string }>> {
+  const parsedQuery = z.string().trim().min(2).max(120).safeParse(query);
+  if (!parsedQuery.success) return [];
+
+  const membership = await getMembership();
+  const supabase = await createSupabaseServerClient();
+  const { data: allowed, error: permissionError } = await supabase.rpc("has_lab_permission", {
+    target_lab: membership.labId,
+    target_permission: "patients.read",
+  });
+  if (permissionError) throw new Error(getErrorMessage(permissionError));
+  if (!allowed) throw new Error("Your role cannot search patients.");
+
+  const { data, error } = await supabase.rpc("search_lab_patients", {
+    p_lab_id: membership.labId,
+    p_query: parsedQuery.data,
+  });
+  if (error) throw new Error(getErrorMessage(error));
+  return ((data ?? []) as Array<{ patient_id: string; patient_code: string; full_name: string }>).map((patient) => ({
+    id: patient.patient_id,
+    label: `${patient.patient_code} · ${patient.full_name}`,
+  }));
 }
 
 export async function createLabAppointment(
@@ -529,7 +691,7 @@ export async function transitionOrder(
 ): Promise<WorkflowActionState> {
   const parsed = z.object({
     orderItemId: idSchema,
-    status: z.enum(["in_progress", "additional_information_required", "cancelled"]),
+    status: z.enum(["in_progress", "awaiting_doctor_review", "additional_information_required", "cancelled"]),
   }).safeParse({
     orderItemId: formData.get("orderItemId"),
     status: formData.get("status"),

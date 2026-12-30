@@ -27,7 +27,7 @@ export default function ForgotPasswordPage() {
               autoComplete="email"
               required
               className="mt-2 h-11 w-full rounded-lg border border-[var(--border)] bg-white px-3 text-base outline-none"
-              placeholder="name@lab.com"
+              placeholder="contact-001@example.invalid"
             />
           </label>
           <button

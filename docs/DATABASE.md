@@ -61,13 +61,13 @@ where user_id = 'YOUR_AUTH_USER_UUID';
 
 ## Create the global developer account
 
-Create or invite `bilalahmad.web.dev@gmail.com` under **Authentication → Users** in the Supabase dashboard. After the user exists, run this once in SQL Editor as the project owner:
+Create or invite `contact-001@example.invalid` under **Authentication → Users** in the Supabase dashboard. After the user exists, run this once in SQL Editor as the project owner:
 
 ```sql
 insert into public.platform_developers (user_id)
 select id
 from auth.users
-where lower(email) = lower('bilalahmad.web.dev@gmail.com')
+where lower(email) = lower('contact-001@example.invalid')
 on conflict (user_id) do nothing;
 ```
 

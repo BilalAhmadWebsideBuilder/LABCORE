@@ -16,7 +16,7 @@
 - `/login` shows the LabCore lockup, blue-gradient hero, staff/patient sign-in tabs, password visibility control, and a “Forgot password?” link.
 - `/lab` shows the branded sidebar, workspace header, patient count, and patient-record shortcut. The browser console reports Next.js 16's unstable `Date.now()` prerender warning from `WorkspaceShell`.
 - Opening the notification bell now shows tenant-scoped low-stock reagent alerts; the dashboard includes the same low-stock count.
-- The source HTML prototype referenced in the original request was not found in the repository, so pixel-by-pixel comparison against it was not possible.
+- The source HTML prototype was subsequently located at `docs/labcore versio v3.html`; its visual/interaction differences are now inventoried in the parity report below.
 
 ## Findings, prioritized
 
@@ -37,3 +37,12 @@
 - `npm run test:integration`: blocked because local Postgres is not running.
 
 No existing migration was changed during this audit. Findings will be addressed in order, and any required schema changes will be new migrations beginning at `202611260016`.
+
+## Prototype parity update
+
+- Captured 408 prototype page states across eight roles, light/dark themes, desktop/mobile sizes, and expanded/collapsed sidebars, plus the login and four Create Lab/Add Test/Add Patient/Add User modal states.
+- Static comparison inventory: 4 MATCH, 22 DIFFERENT, 7 MISSING, and 2 UNVERIFIED. The 30 highest-visibility differences and source evidence are in `parity/report.md`; JSON details are in `parity/report.json`.
+- Application pixel/style comparison is blocked: the local Supabase Docker image pull did not finish, so no local accounts were created and no app-role screenshots were captured. The 408 prototype/app screenshot pairs are therefore UNVERIFIED, not reported as matches.
+- The application’s teal LabCore logo was preserved. The blue flask mark in the prototype is recorded as a visual difference, not a request to replace the existing branding.
+- `npm run lint`, `npm run typecheck`, and the isolated Next.js production build passed. `npm run test:integration` was attempted and failed with `ECONNREFUSED 127.0.0.1:54322` because local Postgres could not start.
+- No application UI or migration was changed for this audit. Next: start local Supabase successfully, seed only the throwaway accounts, capture application routes, then review the completed side-by-side results before any visual fixes.

@@ -7,6 +7,7 @@ import { requireMembership } from "@/lib/auth/authorization";
 import { LAB_DASHBOARD_ROLES } from "@/lib/auth/roles";
 import { getDatabaseSetupMessage } from "@/lib/db/migration-status";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { connection } from "next/server";
 
 export const metadata = { robots: { index: false, follow: false } };
 
@@ -51,13 +52,17 @@ export default async function InvoicePrintPage({
 }: {
   params: Promise<{ invoiceId: string }>;
 }) {
+  await connection();
   const { invoiceId } = await params;
   const membership = await requireMembership(LAB_DASHBOARD_ROLES);
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.rpc("get_lab_invoice_print", {
-    p_lab_id: membership.labId,
-    p_invoice_id: invoiceId,
-  });
+  const [{ data, error }, { data: labRow }] = await Promise.all([
+    supabase.rpc("get_lab_invoice_print", {
+      p_lab_id: membership.labId,
+      p_invoice_id: invoiceId,
+    }),
+    supabase.from("labs").select("logo_path").eq("id", membership.labId).maybeSingle(),
+  ]);
   if (error) {
     if (error.code === "42501") notFound();
     const setupMessage = getDatabaseSetupMessage(error);
@@ -99,6 +104,14 @@ export default async function InvoicePrintPage({
         <PrintButton />
       </div>
       <header className="print-document-heading">
+        {labRow?.logo_path && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={labRow.logo_path}
+            alt={laboratory.name}
+            style={{ width: 64, height: 64, objectFit: "contain", margin: "0 auto 8px", display: "block", borderRadius: 8 }}
+          />
+        )}
         <h1>{laboratory.name}</h1>
         {[laboratory.address, laboratory.city, laboratory.phone, laboratory.email].filter(Boolean).map((line, index) => (
           <p key={`${line}-${index}`}>{line}</p>
