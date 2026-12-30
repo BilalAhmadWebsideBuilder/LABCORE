@@ -1,8 +1,36 @@
 # LabCore
 
-LabCore is a tenant-scoped laboratory operations application built with Next.js 16 and Supabase. It includes patient registration, test and sample workflows, billing, reports, scheduling, inventory, staff permissions, a patient portal, and audit logging. The existing teal-ring pulse logo, LabCore wordmark, and blue gradient visual identity are kept in the project.
+LabCore is an open-source, tenant-scoped laboratory operations application built with Next.js 16 and Supabase. One installation can serve multiple labs, with each lab's data kept separate. It includes patient registration, test and sample workflows, billing, reports, scheduling, inventory, staff permissions, a patient portal, and audit logging.
 
-Do not use real patient information until the system has been configured, tested, and independently reviewed for your clinical and privacy requirements.
+> **Status:** Under active development. Review security and test thoroughly before using it with real patient information.
+
+## Features
+
+- Multi-lab support with tenant-scoped data
+- Secure sign-in and role-based access
+- Per-page and per-module permissions
+- Patient registration and records
+- Test catalog, sample processing, and workflow tracking
+- Test billing with search, department filters, and cart
+- Reports, dashboard analytics, and audit logging
+- Receipt templates and lab branding
+- Scheduling, inventory, and reagent stock management
+- Patient portal for a patient's own information and published reports
+
+## User roles
+
+| Role | Access |
+|---|---|
+| Developer (Super Admin) | Creates labs and manages platform-level lab identity |
+| Lab Admin | Manages one lab, its setup, staff, and permissions |
+| Staff / Doctors | Access pages and modules granted to them |
+| Patients | Access their own patient portal information and published reports |
+
+## Tech stack
+
+- [Next.js 16](https://nextjs.org/) App Router
+- [Supabase](https://supabase.com/) database, authentication, and Edge Functions
+- React 19
 
 ## Requirements
 
@@ -10,27 +38,21 @@ Do not use real patient information until the system has been configured, tested
 - A Supabase project for deployed use
 - Embedded PostgreSQL and Node package dependencies for keyless SQL verification
 
-## Supabase connection
-
-Copy `.env.example` to `.env.local` and set:
-
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or the publishable key supported by this deployment)
-- `SUPABASE_SERVICE_ROLE_KEY` only when server-only demo/administration actions or Edge Functions need it
-
-Never place `SUPABASE_SERVICE_ROLE_KEY` in a `NEXT_PUBLIC_*` variable or browser code. Keep real credentials in `.env.local` or the relevant hosting provider's secret store; never commit them.
-
-## Install and run
+## Getting started
 
 1. Install dependencies with `npm ci`.
-2. Copy `.env.example` to `.env.local` and fill in the client-side Supabase URL and publishable/anon key. Add server-only variables only when needed and keep `.env.local` private.
-3. Apply the database migrations to the intended Supabase project in lexicographic filename order. Do not apply migrations that are already recorded as applied.
+2. Copy `.env.example` to `.env.local` and configure only the values needed for your setup.
+3. Apply the database migrations to the intended Supabase project in lexicographic filename order. Do not apply migrations already recorded as applied.
 4. For a development database only, apply `supabase/seed.sql`. It contains demo labs, tests, and fictional patients; never run it in production.
 5. Start the app with `npm run dev`, then open `http://localhost:3000/login`.
 
-The application environment reads `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `NEXT_PUBLIC_SUPABASE_ANON_KEY`). Never put a service-role key in a `NEXT_PUBLIC_*` variable or browser code.
+## Supabase environment
 
-## Database migration order
+The application reads `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `NEXT_PUBLIC_SUPABASE_ANON_KEY`).
+
+Use `SUPABASE_SERVICE_ROLE_KEY` only when server-only demo/administration actions or Edge Functions need it. Never place it in a `NEXT_PUBLIC_*` variable or browser code. Keep real credentials in `.env.local` or the hosting provider's secret store; never commit them.
+
+## Database migrations
 
 For a fresh database, apply every `.sql` file in `supabase/migrations/` in lexicographic filename order. The repository currently contains migrations through `202612100033_demo_data_rpc.sql`. Do not reapply migrations already recorded as applied.
 
@@ -88,6 +110,18 @@ The parity harness compares the HTML prototype with the application using synthe
 
 Run `npm run capture:prototype --prefix parity`, `npm run capture:prototype:modals --prefix parity`, and `npm run capture:app --prefix parity`, then generate `parity/report.md` and `parity/report.json` with `npm run compare --prefix parity`. The app capture rejects non-loopback app and Supabase URLs. To verify only the lab-admin stock-alert interaction, set `PARITY_CAPTURE_ROLES=lab_admin` and `PARITY_CAPTURE_INTERACTIONS_ONLY=1` before running the app capture.
 
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](./CONTRIBUTING.md) for local setup, development guidance, and checks. Please open an issue for bugs or ideas.
+
+## Security
+
+Please report vulnerabilities privately using GitHub's private vulnerability reporting or security-advisory feature when available. Do not include real patient information or credentials in issues, screenshots, or commits. See [SECURITY.md](./SECURITY.md).
+
+## License
+
+Released under the MIT License. See [LICENSE](./LICENSE).
+
 ## Setup still required
 
 - Configure Supabase Auth email delivery and deploy the invitation function.
@@ -99,4 +133,9 @@ Run `npm run capture:prototype --prefix parity`, `npm run capture:prototype:moda
 ## Dev-only superadmin seed
 
 For local/dev testing only, set `LABCORE_ALLOW_DEV_SEED=true` and `DEV_SUPERADMIN_PASSWORD` in `.env.local` and run `npm run seed:dev-superadmin`.
+
 Delete or rotate this account before the first real customer; production Developer accounts need a strong unique password and MFA.
+
+## Author
+
+**Bilal Ahmad**
