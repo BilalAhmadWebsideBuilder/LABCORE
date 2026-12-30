@@ -66,31 +66,31 @@ export const DEMO_TESTS: DemoTest[] = [
 ];
 
 export const DEMO_DOCTORS: DemoDoctor[] = [
-  { key: "farah", name: "Dr. Farah Nadeem", clinic: "Green Clinic", specialty: "General Physician", phone: "0300-5551212", commissionPct: 10 },
-  { key: "kamran", name: "Dr. Kamran Shah", clinic: "City Hospital", specialty: "Internal Medicine", phone: "0333-5553434", commissionPct: 15 },
-  { key: "sana", name: "Dr. Sana Rauf", clinic: "Mother & Child Care", specialty: "Gynecologist", phone: "0301-5557788", commissionPct: 12 },
-  { key: "imtiaz", name: "Dr. Imtiaz Ahmed", clinic: "Heart Care Centre", specialty: "Cardiologist", phone: "0321-5559090", commissionPct: 10 },
-  { key: "ayesha", name: "Dr. Ayesha Malik", clinic: "Skin & Laser Clinic", specialty: "Dermatologist", phone: "0345-5556161", commissionPct: 10 },
-  { key: "tariq", name: "Dr. Tariq Mehmood", clinic: "Family Medical Centre", specialty: "Pediatrician", phone: "0311-5552020", commissionPct: 8 },
+  { key: "farah", name: "Dr. Farah Nadeem", clinic: "Green Clinic", specialty: "General Physician", phone: "555-0104", commissionPct: 10 },
+  { key: "kamran", name: "Dr. Kamran Shah", clinic: "City Hospital", specialty: "Internal Medicine", phone: "555-0105", commissionPct: 15 },
+  { key: "sana", name: "Dr. Sana Rauf", clinic: "Mother & Child Care", specialty: "Gynecologist", phone: "555-0106", commissionPct: 12 },
+  { key: "imtiaz", name: "Dr. Imtiaz Ahmed", clinic: "Heart Care Centre", specialty: "Cardiologist", phone: "555-0107", commissionPct: 10 },
+  { key: "ayesha", name: "Dr. Ayesha Malik", clinic: "Skin & Laser Clinic", specialty: "Dermatologist", phone: "555-0108", commissionPct: 10 },
+  { key: "tariq", name: "Dr. Tariq Mehmood", clinic: "Family Medical Centre", specialty: "Pediatrician", phone: "555-0109", commissionPct: 8 },
 ];
 
 const p = (key: string, name: string, gender: "Male" | "Female", age: number, phone: string, address: string, category: "Walk-in" | "Referred", doctor?: string, blood?: string, clinical?: string): DemoPatient =>
-  ({ key, name, gender, age, phone, address, category, doctor, blood, clinical, email: key + "@example.test", emergency: "0300-0000000" });
+  ({ key, name, gender, age, phone, address, category, doctor, blood, clinical, email: key + "@example.test", emergency: "555-0110" });
 export const DEMO_PATIENTS: DemoPatient[] = [
-  p("ayesha-khan", "Ayesha Khan", "Female", 34, "0300-1112233", "House 12, Model Town A", "Referred", "farah", "B+", "Fatigue, routine check-up"),
-  p("hamza-ali", "Hamza Ali", "Male", 52, "0321-4445566", "Street 4, Satellite Town", "Referred", "kamran", "O+", "Diabetes follow-up"),
-  p("noor-fatima", "Noor Fatima", "Female", 8, "0333-7778899", "Block C, Yazman Road", "Referred", "tariq", "A+", "Recurrent fever"),
-  p("usman-tariq", "Usman Tariq", "Male", 41, "0302-2223344", "Flat 3, City Plaza", "Walk-in", undefined, "AB+"),
-  p("maryam-bibi", "Maryam Bibi", "Female", 29, "0345-9876543", "Mohallah Islam Pura", "Referred", "sana", "O-", "Pregnancy, first trimester"),
-  p("bilal-hussain", "Bilal Hussain", "Male", 60, "0311-6665544", "House 77, Farid Gate", "Referred", "imtiaz", "A-", "Chest discomfort, cholesterol review"),
-  p("sara-iqbal", "Sara Iqbal", "Female", 23, "0322-1239876", "Hostel Road", "Walk-in", undefined, "B+"),
-  p("ahmed-raza", "Ahmed Raza", "Male", 36, "0300-4567890", "Street 9, Model Town B", "Walk-in", undefined, "O+"),
-  p("zainab-malik", "Zainab Malik", "Female", 47, "0334-1122998", "Green Town", "Referred", "ayesha", "A+", "Skin allergy, thyroid screening"),
-  p("hassan-javed", "Hassan Javed", "Male", 18, "0310-8887766", "Basti Maluk", "Walk-in", undefined, "B-"),
-  p("kiran-shahid", "Kiran Shahid", "Female", 31, "0346-3332211", "Defence Road", "Referred", "farah", "AB-", "Vitamin deficiency symptoms"),
-  p("imran-qadir", "Imran Qadir", "Male", 55, "0303-7771122", "Chowk Bahawalnagar", "Referred", "kamran", "O+", "Hypertension"),
-  p("rabia-sultan", "Rabia Sultan", "Female", 66, "0312-9990011", "Civil Lines", "Referred", "imtiaz", "A+", "Routine annual panel"),
-  p("tahir-mehmood", "Tahir Mehmood", "Male", 5, "0321-5551177", "Model Town C", "Referred", "tariq", "B+", "Cough and fever"),
+  p("ayesha-khan", "Ayesha Khan", "Female", 34, "555-0111", "House 12, Model Town A", "Referred", "farah", "B+", "Fatigue, routine check-up"),
+  p("hamza-ali", "Hamza Ali", "Male", 52, "555-0112", "Street 4, Satellite Town", "Referred", "kamran", "O+", "Diabetes follow-up"),
+  p("noor-fatima", "Noor Fatima", "Female", 8, "555-0113", "Block C, Yazman Road", "Referred", "tariq", "A+", "Recurrent fever"),
+  p("usman-tariq", "Usman Tariq", "Male", 41, "555-0114", "Flat 3, City Plaza", "Walk-in", undefined, "AB+"),
+  p("maryam-bibi", "Maryam Bibi", "Female", 29, "555-0115", "Mohallah Islam Pura", "Referred", "sana", "O-", "Pregnancy, first trimester"),
+  p("bilal-hussain", "Bilal Hussain", "Male", 60, "555-0116", "House 77, Farid Gate", "Referred", "imtiaz", "A-", "Chest discomfort, cholesterol review"),
+  p("sara-iqbal", "Sara Iqbal", "Female", 23, "555-0117", "Hostel Road", "Walk-in", undefined, "B+"),
+  p("ahmed-raza", "Ahmed Raza", "Male", 36, "555-0118", "Street 9, Model Town B", "Walk-in", undefined, "O+"),
+  p("zainab-malik", "Zainab Malik", "Female", 47, "555-0119", "Green Town", "Referred", "ayesha", "A+", "Skin allergy, thyroid screening"),
+  p("hassan-javed", "Hassan Javed", "Male", 18, "555-0120", "Basti Maluk", "Walk-in", undefined, "B-"),
+  p("kiran-shahid", "Kiran Shahid", "Female", 31, "555-0121", "Defence Road", "Referred", "farah", "AB-", "Vitamin deficiency symptoms"),
+  p("imran-qadir", "Imran Qadir", "Male", 55, "555-0122", "Chowk Bahawalnagar", "Referred", "kamran", "O+", "Hypertension"),
+  p("rabia-sultan", "Rabia Sultan", "Female", 66, "555-0123", "Civil Lines", "Referred", "imtiaz", "A+", "Routine annual panel"),
+  p("tahir-mehmood", "Tahir Mehmood", "Male", 5, "555-0124", "Model Town C", "Referred", "tariq", "B+", "Cough and fever"),
 ];
 
 export const DEMO_REAGENTS: DemoReagent[] = [

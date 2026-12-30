@@ -12,19 +12,19 @@ Do not use real patient information until the system has been configured, tested
 
 ## Supabase connection
 
-Later, copy `.env.example` to `.env.local` and set:
+Copy `.env.example` to `.env.local` and set:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or the publishable key supported by this deployment)
-- `SUPABASE_SERVICE_ROLE_KEY` for server-only demo/administration actions
+- `SUPABASE_SERVICE_ROLE_KEY` only when server-only demo/administration actions or Edge Functions need it
 
-Never place `SUPABASE_SERVICE_ROLE_KEY` in a browser variable or commit `.env.local`.
+Never place `SUPABASE_SERVICE_ROLE_KEY` in a `NEXT_PUBLIC_*` variable or browser code. Keep real credentials in `.env.local` or the relevant hosting provider's secret store; never commit them.
 
 ## Install and run
 
 1. Install dependencies with `npm ci`.
-2. Copy `.env.example` to `.env.local` and fill in the client-side Supabase URL and publishable/anon key. Keep `.env.local` private.
-3. Apply the database migrations to the intended Supabase project in the order below. Do not apply migrations that are already recorded as applied.
+2. Copy `.env.example` to `.env.local` and fill in the client-side Supabase URL and publishable/anon key. Add server-only variables only when needed and keep `.env.local` private.
+3. Apply the database migrations to the intended Supabase project in lexicographic filename order. Do not apply migrations that are already recorded as applied.
 4. For a development database only, apply `supabase/seed.sql`. It contains demo labs, tests, and fictional patients; never run it in production.
 5. Start the app with `npm run dev`, then open `http://localhost:3000/login`.
 
@@ -32,25 +32,7 @@ The application environment reads `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SU
 
 ## Database migration order
 
-Apply migrations in this exact order for a fresh database:
-
-1. `supabase/migrations/202611230001_labcore.sql`
-2. `supabase/migrations/202611230002_core_workflows.sql`
-3. `supabase/migrations/202611250003_platform_developer.sql`
-4. `supabase/migrations/202611250004_patient_account_policy_privilege.sql`
-5. `supabase/migrations/202611260005_patient_registration.sql`
-6. `supabase/migrations/202611260006_workspace_access_and_modules.sql`
-7. `supabase/migrations/202611260007_catalog_and_audit_workflows.sql`
-8. `supabase/migrations/202611260008_operational_workflows.sql`
-9. `supabase/migrations/202611260009_appointments_and_scheduling.sql`
-10. `supabase/migrations/202611260010_resource_staff_scheduling.sql`
-11. `supabase/migrations/202611260011_print_documents.sql`
-12. `supabase/migrations/202611260012_reagent_stock_movements.sql`
-13. `supabase/migrations/202611260013_patient_portal_signin.sql`
-14. `supabase/migrations/202611260014_report_upload_scanning.sql`
-15. `supabase/migrations/202611260015_retention_and_maintenance.sql`
-16. `supabase/migrations/202611260016_lab_onboarding.sql`
-17. `supabase/migrations/202611260017_fix_trash_union.sql`
+For a fresh database, apply every `.sql` file in `supabase/migrations/` in lexicographic filename order. The repository currently contains migrations through `202612100033_demo_data_rpc.sql`. Do not reapply migrations already recorded as applied.
 
 See [`docs/DATABASE.md`](./docs/DATABASE.md) for migration notes, administrator setup, and the schema smoke test. Use synthetic data only in development and test projects.
 

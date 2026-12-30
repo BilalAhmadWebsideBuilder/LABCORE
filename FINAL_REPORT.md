@@ -5,7 +5,7 @@
 - **Demo Mode Gating (`src/app/(public)/login/page.tsx`)**: Gated the demo account quick-fill buttons behind `process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEMO_MODE === "true"` and removed the hardcoded `"demo123"` password from client UI state.
 - **Security Headers (`next.config.ts`)**: Added `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, and `Content-Security-Policy: frame-ancestors 'none'`.
 - **Dev-only Superadmin Seed (`scripts/seed-dev-superadmin.mjs`, `package.json`, `README.md`)**:
-  - Creates/updates `bilalahmad@gmail.com` via `supabase.auth.admin.createUser` / `updateUserById` with `email_confirm: true` using `DEV_SUPERADMIN_PASSWORD` from `.env.local` (never hard-coded or logged).
+  - Creates/updates `contact-001@example.invalid` via `supabase.auth.admin.createUser` / `updateUserById` with `email_confirm: true` using `DEV_SUPERADMIN_PASSWORD` from `.env.local` (never hard-coded or logged).
   - Assigns platform developer role in `public.platform_developers` and `public.profiles` without adding any lab `memberships` or weakening RLS.
   - Enforces safety guards: refuses unless `LABCORE_ALLOW_DEV_SEED=true`, refuses when `NODE_ENV=production` or `VERCEL_ENV=production`, and refuses production Supabase URLs.
   - Added `npm run seed:dev-superadmin` and the production rotation/MFA warning in `README.md`.
@@ -16,7 +16,7 @@
 - **Server-side page-grant enforcement (`set_staff_access` in `supabase/migrations/202611260008_operational_workflows.sql`)** — *SEEN IN CODE ONLY*: `SECURITY DEFINER` function checks `staff.manage` and `roles.manage` and raises `42501` if any requested `page_key` fails `has_lab_page_access(p_lab_id, page_key)`.
 - **Developer isolation (`supabase/migrations/202611250003_platform_developer.sql` + live local test)** — *VERIFIED BY RUNNING*:
   - `npm test` (`npx supabase test db`): `Files=2, Tests=15, Result: PASS` (`schema_smoke.sql` and `tenant-isolation.test.sql`).
-  - Signed in as seeded `bilalahmad@gmail.com` against local Supabase (`http://127.0.0.1:54321`): `is_platform_developer()` returned `true`, `labs` returned `2 rows`, `memberships` returned `0 rows`, and `patients`, `reports`, `invoices` each returned `0 rows`.
+  - Signed in as seeded `contact-001@example.invalid` against local Supabase (`http://127.0.0.1:54321`): `is_platform_developer()` returned `true`, `labs` returned `2 rows`, `memberships` returned `0 rows`, and `patients`, `reports`, `invoices` each returned `0 rows`.
   - Route guards in `src/app/(platform)/platform/page.tsx` (`requirePlatformDeveloper()`) and `src/app/(lab)/lab/patients/page.tsx` (`requireMembership(...)`) *SEEN IN CODE*.
 
 ## 3. Go-Live Checklist Status

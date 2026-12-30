@@ -474,7 +474,7 @@ function EditLabForm({ lab, onClose }: { lab: PlatformLabRow; onClose: () => voi
         </div>
         <div>
           <label>Admin email</label>
-          <input name="adminEmail" type="email" defaultValue={lab.admin_email ?? ""} placeholder="admin@lab.com" />
+          <input name="adminEmail" type="email" defaultValue={lab.admin_email ?? ""} placeholder="contact-001@example.invalid" />
         </div>
         <div>
           <label>Set new admin password (locked)</label>

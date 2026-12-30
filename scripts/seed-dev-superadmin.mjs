@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 
-const TARGET_EMAIL = "bilalahmad@gmail.com";
+const TARGET_EMAIL = "contact-001@example.invalid";
 const TARGET_NAME = "Bilal Ahmad";
 
 function loadEnvLocal() {

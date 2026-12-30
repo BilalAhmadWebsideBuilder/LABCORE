@@ -20,7 +20,7 @@ export type PreviewRole =
 export const previewLab = {
   name: "LabCore Central Diagnostics",
   city: "Bahawalpur",
-  phone: "+92 62 1234567",
+  phone: "555-0100",
   email: "care@labcore.test",
   address: "12 Medical Avenue, Bahawalpur",
   logoPath: null,
@@ -117,9 +117,9 @@ export const previewSamples = previewTests.flatMap((test, testIndex) =>
 ).slice(0, 24);
 
 export const previewStaff = [
-  { user_id: "preview-user-admin", full_name: "Lab Administrator", phone: "+92 300 1000001", email: "admin@labcore.test", email_confirmed: true, role: "lab_admin", active: true, page_keys: [], permission_keys: [] },
-  { user_id: "preview-user-reception", full_name: "Sara Reception", phone: "+92 300 1000002", email: "reception@labcore.test", email_confirmed: true, role: "receptionist", active: true, page_keys: [], permission_keys: [] },
-  { user_id: "preview-user-tech", full_name: "Ali Technician", phone: "+92 300 1000003", email: "tech@labcore.test", email_confirmed: false, role: "technician", active: true, page_keys: [], permission_keys: [] },
+  { user_id: "preview-user-admin", full_name: "Lab Administrator", phone: "555-0101", email: "admin@labcore.test", email_confirmed: true, role: "lab_admin", active: true, page_keys: [], permission_keys: [] },
+  { user_id: "preview-user-reception", full_name: "Sara Reception", phone: "555-0102", email: "reception@labcore.test", email_confirmed: true, role: "receptionist", active: true, page_keys: [], permission_keys: [] },
+  { user_id: "preview-user-tech", full_name: "Ali Technician", phone: "555-0103", email: "tech@labcore.test", email_confirmed: false, role: "technician", active: true, page_keys: [], permission_keys: [] },
 ];
 
 export const previewNotifications = [

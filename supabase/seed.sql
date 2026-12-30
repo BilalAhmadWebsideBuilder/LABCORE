@@ -65,8 +65,8 @@ on conflict (lab_id, weekday) do nothing;
 
 insert into public.patients (id, lab_id, patient_code, full_name, phone)
 values
-  ('10000000-0000-4000-8000-000000000501', '10000000-0000-4000-8000-000000000001', 'LN-2026-000001', 'Demo Patient One', '+15550000101'),
-  ('20000000-0000-4000-8000-000000000601', '20000000-0000-4000-8000-000000000002', 'NL-2026-000001', 'Demo Patient Two', '+15550000102')
+  ('10000000-0000-4000-8000-000000000501', '10000000-0000-4000-8000-000000000001', 'LN-2026-000001', 'Demo Patient One', '555-0100'),
+  ('20000000-0000-4000-8000-000000000601', '20000000-0000-4000-8000-000000000002', 'NL-2026-000001', 'Demo Patient Two', '555-0101')
 on conflict (id) do nothing;
 
 insert into public.patient_code_counters (lab_id, code_year, last_value)
